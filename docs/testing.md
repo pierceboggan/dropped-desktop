@@ -19,6 +19,7 @@ All fixtures use synthetic riders in temporary, isolated data folders. The suite
 | Content safety      | User-authored HTML-like notes render as literal text                                                                                                                                                  |
 | Accessibility       | axe WCAG 2 A/AA and 2.1 A/AA rules across onboarding steps, calendar, scheduling dialog, profile and editor, library, workout detail, compact detail                                                  |
 | Performance         | Cold process launch to visible heading and loaded fonts, library navigation, week navigation with 1,000 saved sessions                                                                                |
+| Development entry   | Electron loads the Vite renderer with its CSP and advances through onboarding; packaged runs skip this development-only check                                                                         |
 
 Domain tests additionally enumerate all 127 nonempty availability patterns at five time budgets. They check daily and weekly limits, reduced final-week volume, at most one demanding session, new-rider behavior, local date arithmetic, and interval-duration consistency.
 

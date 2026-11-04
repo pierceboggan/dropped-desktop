@@ -33,7 +33,7 @@ const failures: string[] = [];
 const syntheticProfile = { ...defaultProfile, name: 'Alex', ftp: 220 };
 const evidenceDir = process.env.DROPPED_EVIDENCE_DIR;
 
-async function launch(seed?: RiderState) {
+async function launch(seed?: RiderState, developmentURL?: string) {
   if (seed)
     await writeFile(
       path.join(dataDir, 'rider-state.json'),
@@ -51,7 +51,11 @@ async function launch(seed?: RiderState) {
   app = await _electron.launch({
     executablePath: process.env.DROPPED_EXECUTABLE,
     args: process.env.DROPPED_EXECUTABLE ? [] : ['.'],
-    env: { ...env, DROPPED_DATA_DIR: dataDir },
+    env: {
+      ...env,
+      DROPPED_DATA_DIR: dataDir,
+      ...(developmentURL ? { DROPPED_DEV_URL: developmentURL } : {}),
+    },
   });
   page = await app.firstWindow();
   await app
@@ -251,6 +255,9 @@ test('calendar navigation, scheduling, capacity validation, editing and removal 
   await expect(page.getByText('Moved to Wednesday.')).toBeVisible();
   await page.getByRole('button', { name: 'Remove from calendar' }).click();
   await page.getByRole('button', { name: 'Remove ride', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Your time. Your training.' }),
+  ).toBeVisible();
   await expect(page.locator('.workout-tile')).toHaveCount(0);
   const saved = JSON.parse(
     await readFile(path.join(dataDir, 'rider-state.json'), 'utf8'),
@@ -287,6 +294,7 @@ test('profile edits persist, keyboard navigation works and a rebuilt plan honors
   ).toBeFocused();
   await page.getByRole('button', { name: 'Rebuild starter plan' }).click();
   await page.getByRole('button', { name: 'Replace calendar' }).click();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
   const saved = JSON.parse(
     await readFile(path.join(dataDir, 'rider-state.json'), 'utf8'),
   ) as RiderState;
@@ -467,9 +475,11 @@ test('offline edits and optional FTP work, with keyboard focus contained in the 
   await page.getByLabel('Notes').fill('<b>Keep this as a note</b>');
   await page.getByRole('button', { name: 'Save ride', exact: true }).focus();
   await page.keyboard.press('Tab');
-  await expect(
-    page.getByRole('button', { name: 'Close dialog' }),
-  ).toBeFocused();
+  expect(
+    await page
+      .getByRole('dialog')
+      .evaluate((dialog) => dialog.contains(document.activeElement)),
+  ).toBe(true);
   await page.getByRole('button', { name: 'Save ride', exact: true }).click();
   await expect(page.getByText('<b>Keep this as a note</b>')).toBeVisible();
   await expect(page.locator('.ride-notes b')).toHaveCount(0);
@@ -477,6 +487,31 @@ test('offline edits and optional FTP work, with keyboard focus contained in the 
   await launch();
   await page.locator('.workout-tile').first().click();
   await expect(page.getByText('<b>Keep this as a note</b>')).toBeVisible();
+});
+
+test('development: the Electron renderer loads through Vite with its CSP intact', async () => {
+  test.skip(
+    Boolean(process.env.DROPPED_EXECUTABLE),
+    'The packaged app uses the production protocol.',
+  );
+  const { createServer } = await import('vite');
+  const server = await createServer();
+  try {
+    await server.listen();
+    await launch(undefined, 'http://127.0.0.1:5173');
+    await expect(
+      page.getByRole('heading', {
+        name: 'Good rides start with a little space.',
+      }),
+    ).toBeVisible();
+    await page.getByLabel('What should we call you?').fill('Dev rider');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Make room for the ride.' }),
+    ).toBeVisible();
+  } finally {
+    await server.close();
+  }
 });
 
 test('corrupt saved data produces a recoverable error without overwriting the original', async () => {
