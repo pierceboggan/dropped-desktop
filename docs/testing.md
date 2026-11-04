@@ -35,6 +35,8 @@ For Linux without a display, use `xvfb-run --auto-servernum npm run test:desktop
 
 `DROPPED_EVIDENCE_DIR=/absolute/private/path` also copies named screenshots and performance metrics to a local evidence folder. This path must be private. Tests normally write to `test-results/` and `playwright-report/`, both ignored by Git. Failure traces contain rendered synthetic state; avoid adapting these fixtures to real rider information.
 
+Set `DROPPED_EXECUTABLE` to an unpacked application's executable to run the same suite against a packaged build. On macOS this is `release/mac-arm64/Dropped.app/Contents/MacOS/Dropped` on Apple Silicon, or the corresponding x64 path.
+
 ## Accessibility scope
 
 Axe scans the real Electron renderer using legacy mode because Electron cannot create the auxiliary page used by axe's default runner. The app has no frames. The reports retain both violations and incomplete checks so manual work remains visible.

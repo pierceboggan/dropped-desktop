@@ -49,7 +49,8 @@ async function launch(seed?: RiderState) {
       env[key] = value;
   const start = performance.now();
   app = await _electron.launch({
-    args: ['.'],
+    executablePath: process.env.DROPPED_EXECUTABLE,
+    args: process.env.DROPPED_EXECUTABLE ? [] : ['.'],
     env: { ...env, DROPPED_DATA_DIR: dataDir },
   });
   page = await app.firstWindow();
