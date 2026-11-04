@@ -33,6 +33,8 @@ If a recent npm version requests installation-script approval, approve Electron 
 
 Use **Command+1/2/3** on macOS or **Ctrl+1/2/3** on Windows/Linux for the calendar, library, and profile. Dialogs contain keyboard focus, close with Escape, and return focus to their opener. The desktop window supports resizing down to 900 by 650; the calendar scrolls horizontally when needed.
 
+The sidebar scrolls within compact windows so the rider-profile control stays reachable. Launching another instance with the same data directory brings the existing window forward and preserves unfinished edits. Quit the running app before switching between development and packaged builds.
+
 ## How the starter plan works
 
 The plan begins on the next Monday, or today when today is Monday, and covers four weeks. Each week is capped by both the weekly limit and each day's available minutes. Only whole workouts that fit are selected, so some time can remain unused.
@@ -46,6 +48,8 @@ Scheduling rejects rides that exceed the current daily or weekly limit. Update t
 ## Local data and privacy
 
 Desktop state is an atomically replaced `rider-state.json` file under Electron's per-user `userData` directory (normally `~/Library/Application Support/Dropped` on macOS). The renderer receives only `read` and `write` methods through a sandboxed, context-isolated preload bridge. It has no Node access. The app refuses external navigation, new windows, and permission requests.
+
+An Electron single-instance lock gives each data directory one owning process. Saves are serialized within that process before replacing the file.
 
 The file contains the rider profile and scheduled workouts in plain JSON, with owner-only permissions on platforms that support them. It is not encrypted. Back it up privately while the app is closed. No telemetry, third-party assets, remote fonts, or account services are used. Malformed data produces an error without replacing the original; failed saves leave the form available to retry.
 

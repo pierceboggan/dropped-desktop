@@ -4,22 +4,23 @@ All fixtures use synthetic riders in temporary, isolated data folders. The suite
 
 ## Coverage matrix
 
-| Surface or boundary | Automated coverage                                                                                                                                                                                    |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Onboarding          | Empty name, unavailable week, invalid FTP, all three steps, generated block, profile saved across an Electron restart                                                                                 |
-| Calendar            | Previous/next week, Today, plan-start link, empty week, open scheduled workout                                                                                                                        |
-| Scheduling          | Empty date, off day, daily limit, weekly limit, add ride, change workout/date/notes, cancel removal, confirmed removal                                                                                |
-| Profile             | Keyboard navigation, editing name and weekly limit, saved preferences across restart, rebuild cancel, rebuild using new limits                                                                        |
-| Workout details     | Library category filtering, search and empty results, exact interval count, watt targets from FTP, percentage targets without FTP                                                                     |
-| Keyboard            | Command/Ctrl navigation shortcuts, Escape closes dialog, focus returns to opener, Tab stays within the ride editor                                                                                    |
-| Resizing            | 900x700 Electron window, usable detail action, no document-level horizontal overflow                                                                                                                  |
-| Offline             | Production reload, edit notes without network, close/relaunch and read the saved note                                                                                                                 |
-| Storage failures    | Invalid saved state preserved; failed atomic replacement surfaces an error, retains the edit, and supports retry                                                                                      |
-| Security boundary   | No renderer `require` or `process`, two-method bridge, oversized and unsupported writes rejected, untrusted window cannot read state, external navigation/new windows blocked, external fetch blocked |
-| Content safety      | User-authored HTML-like notes render as literal text                                                                                                                                                  |
-| Accessibility       | axe WCAG 2 A/AA and 2.1 A/AA rules across onboarding steps, calendar, scheduling dialog, profile and editor, library, workout detail, compact detail                                                  |
-| Performance         | Cold process launch to visible heading and loaded fonts, library navigation, week navigation with 1,000 saved sessions                                                                                |
-| Development entry   | Electron loads the Vite renderer with its CSP and advances through onboarding; packaged runs skip this development-only check                                                                         |
+| Surface or boundary | Automated coverage                                                                                                                                                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Onboarding          | Empty name, unavailable week, invalid FTP, all three steps, generated block, profile saved across an Electron restart                                                                                                                                             |
+| Calendar            | Previous/next week, Today, plan-start link, empty week, open scheduled workout                                                                                                                                                                                    |
+| Scheduling          | Empty date, off day, daily limit, weekly limit, add ride, change workout/date/notes, cancel removal, confirmed removal                                                                                                                                            |
+| Profile             | Keyboard navigation, editing name and weekly limit, saved preferences across restart, rebuild cancel, rebuild using new limits                                                                                                                                    |
+| Workout details     | Library filters/search, interval count, watt and percentage targets; changing a scheduled workout immediately updates heading, duration, effort and chart, and reopens the editor with the saved choice                                                           |
+| Keyboard            | Command/Ctrl navigation shortcuts, Escape closes dialog, focus returns to opener, Tab stays within the ride editor                                                                                                                                                |
+| Resizing            | 900x700 and minimum 900x650 outer Electron windows, usable detail action, no document-level horizontal overflow; keyboard access to the scrolling sidebar footer and navigation                                                                                   |
+| Offline             | Production reload and edits without network; assert the edited ride by ID on disk before and after restart, compare IPC state, and reopen that same calendar date                                                                                                 |
+| Multiple launches   | A second process exits while the owner restores its window, retains unsaved profile input and preserves confirmed notes through the next save; macOS reopens a closed window                                                                                      |
+| Storage failures    | Invalid saved state preserved; failed atomic replacement surfaces an error, retains the edit, and supports retry                                                                                                                                                  |
+| Security boundary   | No renderer Node globals, two-method bridge, invalid writes rejected, untrusted window denied, external navigation/new windows blocked; an online renderer emits a `connect-src` violation for a fixture reachable through both Node and Electron's network stack |
+| Content safety      | User-authored HTML-like notes render as literal text                                                                                                                                                                                                              |
+| Accessibility       | axe WCAG 2 A/AA and 2.1 A/AA scans across main surfaces and minimum-height detail; computed contrast for secondary text, actions, hover/selected states, input borders, chart fills and keyboard focus                                                            |
+| Performance         | Cold process launch to visible heading and loaded fonts, library navigation, week navigation with 1,000 saved sessions                                                                                                                                            |
+| Development entry   | Electron loads the Vite renderer with its CSP and advances through onboarding; packaged runs skip this development-only check                                                                                                                                     |
 
 Domain tests additionally enumerate all 127 nonempty availability patterns at five time budgets. They check daily and weekly limits, reduced final-week volume, at most one demanding session, new-rider behavior, local date arithmetic, and interval-duration consistency.
 
@@ -38,11 +39,15 @@ For Linux without a display, use `xvfb-run --auto-servernum npm run test:desktop
 
 Set `DROPPED_EXECUTABLE` to an unpacked application's executable to run the same suite against a packaged build. On macOS this is `release/mac-arm64/Dropped.app/Contents/MacOS/Dropped` on Apple Silicon, or the corresponding x64 path.
 
+On a shared desktop, run with `DROPPED_BACKGROUND_TESTS=1` to avoid taking keyboard focus from the user. This mode requires an explicit `DROPPED_DATA_DIR`, which the test harness supplies. Initial windows stay hidden; the duplicate-launch case shows its window without activating it. CI leaves this option unset to exercise normal window activation. Background-mode timing measurements should be compared only with other background-mode runs.
+
 ## Accessibility scope
 
 Axe scans the real Electron renderer using legacy mode because Electron cannot create the auxiliary page used by axe's default runner. The app has no frames. The reports retain both violations and incomplete checks so manual work remains visible.
 
 Automation checks common contrast, semantic, and accessible-name problems. It does not establish complete WCAG compliance. Manual review remains necessary for VoiceOver/NVDA announcements, reading order, graph comprehension without vision, reduced motion, operating-system scaling, high-contrast mode, and longer translations. Current keyboard tests cover core navigation and dialog focus; they are not an exhaustive audit of every key combination.
+
+Computed contrast reports retain the rendered colors and each measured ratio. Text checks require at least 4.5:1; control borders, selected indicators, chart fills and focus outlines require 3:1. Hover checks run with reduced motion so they measure the final state. The offline restart case retains synthetic pre-restart state and its first-process trace to distinguish persistence failures from reopening the wrong calendar item.
 
 ## Security scope
 

@@ -328,7 +328,9 @@ export default function App() {
           )}
           {detail ? (
             <WorkoutDetail
-              workout={workoutById(detail.workoutId)}
+              workout={workoutById(
+                selectedSession?.workoutId ?? detail.workoutId,
+              )}
               session={selectedSession}
               profile={state.profile}
               onBack={() => setDetail(null)}
@@ -337,7 +339,7 @@ export default function App() {
                   date:
                     selectedSession?.date ??
                     (week > dateKey(new Date()) ? week : dateKey(new Date())),
-                  workoutId: detail.workoutId,
+                  workoutId: selectedSession?.workoutId ?? detail.workoutId,
                   session: selectedSession,
                 })
               }

@@ -385,7 +385,7 @@ export default function ProfileForm({
             d="M60 410 C-50 250 420 340 370 180 S100 110 215 -20"
           />
           <circle cx="367" cy="171" r="13" className="route-dot" />
-          <circle cx="367" cy="171" r="4" fill="#173e35" />
+          <circle cx="367" cy="171" r="4" fill="var(--sidebar)" />
         </svg>
         <div className="aside-bottom">A little structure. More open road.</div>
       </aside>

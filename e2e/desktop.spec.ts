@@ -3,6 +3,7 @@ import {
   expect,
   _electron,
   type ElectronApplication,
+  type Locator,
   type Page,
   type TestInfo,
 } from '@playwright/test';
@@ -17,11 +18,15 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import {
   addDays,
   defaultProfile,
   generatePlan,
   monday,
+  parseDate,
   type RiderState,
 } from '../src/domain';
 
@@ -32,13 +37,9 @@ let startupMs: number;
 const failures: string[] = [];
 const syntheticProfile = { ...defaultProfile, name: 'Alex', ftp: 220 };
 const evidenceDir = process.env.DROPPED_EVIDENCE_DIR;
+const contrastResults: object[] = [];
 
-async function launch(seed?: RiderState, developmentURL?: string) {
-  if (seed)
-    await writeFile(
-      path.join(dataDir, 'rider-state.json'),
-      JSON.stringify(seed),
-    );
+function launchEnvironment() {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env))
     if (
@@ -47,13 +48,20 @@ async function launch(seed?: RiderState, developmentURL?: string) {
       key !== 'DROPPED_DEV_URL'
     )
       env[key] = value;
+  return { ...env, DROPPED_DATA_DIR: dataDir };
+}
+async function launch(seed?: RiderState, developmentURL?: string) {
+  if (seed)
+    await writeFile(
+      path.join(dataDir, 'rider-state.json'),
+      JSON.stringify(seed),
+    );
   const start = performance.now();
   app = await _electron.launch({
     executablePath: process.env.DROPPED_EXECUTABLE,
     args: process.env.DROPPED_EXECUTABLE ? [] : ['.'],
     env: {
-      ...env,
-      DROPPED_DATA_DIR: dataDir,
+      ...launchEnvironment(),
       ...(developmentURL ? { DROPPED_DEV_URL: developmentURL } : {}),
     },
   });
@@ -65,6 +73,87 @@ async function launch(seed?: RiderState, developmentURL?: string) {
   await expect(page.locator('h1').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   startupMs = performance.now() - start;
+}
+async function secondLaunch() {
+  const child = spawn(
+    process.env.DROPPED_EXECUTABLE ?? app.process().spawnfile,
+    process.env.DROPPED_EXECUTABLE ? [] : ['.'],
+    {
+      env: launchEnvironment(),
+      windowsHide: true,
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  let errors = '';
+  child.stderr.on('data', (data) => (errors += data.toString()));
+  const [code] = await once(child, 'close');
+  expect(code, errors).toBe(0);
+}
+async function contrast(
+  locator: Locator,
+  property = 'color',
+  minimum = 4.5,
+  outside = false,
+) {
+  const result = await locator.evaluate(
+    (element, { property, outside }) => {
+      function rgba(value: string) {
+        const values = value.match(/[\d.]+/g)?.map(Number);
+        if (!values || values.length < 3)
+          throw new Error(`Unsupported computed color: ${value}`);
+        return [values[0], values[1], values[2], values[3] ?? 1];
+      }
+      const foreground = rgba(
+        getComputedStyle(element).getPropertyValue(property),
+      );
+      const layers = [];
+      let ancestor: Element | null = outside ? element.parentElement : element;
+      while (ancestor) {
+        layers.unshift(rgba(getComputedStyle(ancestor).backgroundColor));
+        ancestor = ancestor.parentElement;
+      }
+      const background = layers.reduce(
+        (base, layer) =>
+          base.map(
+            (channel, index) =>
+              channel * (1 - layer[3]) + layer[index] * layer[3],
+          ),
+        [255, 255, 255],
+      );
+      const painted = background.map(
+        (channel, index) =>
+          channel * (1 - foreground[3]) + foreground[index] * foreground[3],
+      );
+      function luminance(channels: number[]) {
+        const linear = channels.map((channel) => {
+          const value = channel / 255;
+          return value <= 0.04045
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+      }
+      const light = luminance(painted);
+      const dark = luminance(background);
+      return {
+        foreground,
+        background,
+        ratio: (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05),
+      };
+    },
+    { property, outside },
+  );
+  contrastResults.push({
+    selector: locator.toString(),
+    property,
+    minimum,
+    outside,
+    ...result,
+  });
+  expect(
+    result.ratio,
+    `${locator} ${property}: ${JSON.stringify(result)}`,
+  ).toBeGreaterThanOrEqual(minimum);
 }
 async function evidence(name: string, info: TestInfo) {
   const file = info.outputPath(`${name}.png`);
@@ -114,10 +203,16 @@ async function accessibility(info: TestInfo, name: string) {
 
 test.beforeEach(async () => {
   failures.length = 0;
+  contrastResults.length = 0;
   await mkdir('.desktop-test-data', { recursive: true });
   dataDir = await mkdtemp(path.resolve('.desktop-test-data', 'run-'));
 });
 test.afterEach(async ({}, info) => {
+  if (contrastResults.length)
+    await info.attach('computed-contrast', {
+      body: JSON.stringify(contrastResults, null, 2),
+      contentType: 'application/json',
+    });
   if (page && !page.isClosed() && info.status !== info.expectedStatus)
     await evidence('failure', info);
   if (app && page && !page.isClosed()) {
@@ -247,9 +342,26 @@ test('calendar navigation, scheduling, capacity validation, editing and removal 
   await expect(page.getByText('A gentle loop before work.')).toBeVisible();
   await page.getByRole('button', { name: 'Edit scheduled ride' }).click();
   await page.getByLabel('Ride date').fill('2026-12-09');
+  await page.getByLabel('Workout', { exact: true }).selectOption('tempo-60');
   await page.getByLabel('Notes').fill('Moved to Wednesday.');
   await page.getByRole('button', { name: 'Save ride', exact: true }).click();
   await expect(page.getByText('Moved to Wednesday.')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Over the ridge', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('.workout-meta').first()).toContainText('60 min');
+  await expect(page.locator('.workout-meta').first()).toContainText('5–6 / 10');
+  await expect(page.locator('.interval-row')).toHaveCount(7);
+  await expect(page.locator('.interval-row').nth(1)).toContainText('187 W');
+  await expect(page.locator('.workout-chart svg').first()).toHaveAttribute(
+    'aria-label',
+    /Over the ridge: 60 minutes.*Tempo 1, 12 minutes at 85% FTP/,
+  );
+  await page.getByRole('button', { name: 'Edit scheduled ride' }).click();
+  await expect(page.getByLabel('Workout', { exact: true })).toHaveValue(
+    'tempo-60',
+  );
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('button', { name: 'Remove from calendar' }).click();
   await page.getByRole('button', { name: 'Keep ride', exact: true }).click();
   await expect(page.getByText('Moved to Wednesday.')).toBeVisible();
@@ -339,6 +451,84 @@ test('workout library and detail show real intervals, optional power targets and
   ).toBe(true);
   await evidence('Dropped - Compact desktop', info);
   await accessibility(info, 'compact-detail');
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].setSize(900, 650),
+  );
+  const rider = page.locator('.rider-button');
+  await rider.focus();
+  await expect(rider).toBeInViewport({ ratio: 1 });
+  const bounds = await rider.evaluate((element) => {
+    const sidebar = element.closest('.sidebar')!.getBoundingClientRect();
+    const footer = element.getBoundingClientRect();
+    return {
+      top: footer.top - sidebar.top,
+      bottom: sidebar.bottom - footer.bottom,
+    };
+  });
+  expect(bounds.top).toBeGreaterThanOrEqual(0);
+  expect(bounds.bottom).toBeGreaterThanOrEqual(0);
+  await contrast(rider.locator('small'));
+  await accessibility(info, 'minimum-height-detail');
+  await rider.click();
+  await expect(
+    page.getByRole('heading', { name: 'Your rider profile' }),
+  ).toBeVisible();
+  await page.locator('.sidebar nav button').first().focus();
+  await expect(page.locator('.sidebar nav button').first()).toBeInViewport({
+    ratio: 1,
+  });
+});
+
+test('a second process preserves saved rides and unfinished edits in the owning window', async () => {
+  const seed = generatePlan(syntheticProfile, '2026-11-03');
+  await launch(seed);
+  await page.locator('.workout-tile').first().click();
+  await page.getByRole('button', { name: 'Edit scheduled ride' }).click();
+  await page.getByLabel('Notes').fill('Keep this confirmed edit.');
+  await page.getByRole('button', { name: 'Save ride', exact: true }).click();
+  await expect(page.getByText('Keep this confirmed edit.')).toBeVisible();
+  await page.locator('.sidebar nav button').nth(2).click();
+  await page.getByRole('button', { name: 'Edit profile', exact: true }).click();
+  await page.getByLabel('What should we call you?').fill('Still editing');
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].minimize(),
+  );
+  await secondLaunch();
+  expect(
+    await app.evaluate(({ BrowserWindow }) => ({
+      count: BrowserWindow.getAllWindows().length,
+      minimized: BrowserWindow.getAllWindows()[0].isMinimized(),
+      visible: BrowserWindow.getAllWindows()[0].isVisible(),
+    })),
+  ).toEqual({ count: 1, minimized: false, visible: true });
+  await expect(page.getByLabel('What should we call you?')).toHaveValue(
+    'Still editing',
+  );
+  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Still editing', exact: true }),
+  ).toBeVisible();
+  const saved = JSON.parse(
+    await readFile(path.join(dataDir, 'rider-state.json'), 'utf8'),
+  ) as RiderState;
+  expect(saved.profile.name).toBe('Still editing');
+  expect(
+    saved.sessions.filter((ride) => ride.notes === 'Keep this confirmed edit.'),
+  ).toHaveLength(1);
+  if (process.platform === 'darwin') {
+    await page.close();
+    const reopened = app.waitForEvent('window');
+    await secondLaunch();
+    page = await reopened;
+    await expect(
+      page.getByRole('heading', { name: 'Your time. Your training.' }),
+    ).toBeVisible();
+  }
+  await app.close();
+  await launch();
+  expect(
+    JSON.parse(await readFile(path.join(dataDir, 'rider-state.json'), 'utf8')),
+  ).toEqual(saved);
 });
 
 test('offline reload, IPC limits, sandbox and denied navigation preserve the desktop boundary', async () => {
@@ -381,16 +571,6 @@ test('offline reload, IPC limits, sandbox and denied navigation preserve the des
   ).toBe('rejected');
   await page.evaluate(() => window.open('https://example.invalid/'));
   expect(app.windows()).toHaveLength(1);
-  expect(
-    await page.evaluate(async () => {
-      try {
-        await fetch('https://example.invalid/');
-        return 'allowed';
-      } catch {
-        return 'blocked';
-      }
-    }),
-  ).toBe('blocked');
   const untrusted = await app.evaluate(
     async ({ BrowserWindow }, preloadPath) => {
       const window = new BrowserWindow({
@@ -437,6 +617,62 @@ test('offline reload, IPC limits, sandbox and denied navigation preserve the des
   ).toBe('Your time. Your training.');
 });
 
+test('CSP rejects a reachable loopback endpoint while the renderer is online', async () => {
+  let requests = 0;
+  const server = createServer((_request, response) => {
+    requests++;
+    response.writeHead(200, { 'Access-Control-Allow-Origin': '*' });
+    response.end('reachable fixture');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string')
+      throw new Error('Missing fixture address');
+    const url = `http://127.0.0.1:${address.port}/csp-fixture`;
+    await launch(generatePlan(syntheticProfile, '2026-11-03'));
+    expect(await (await fetch(url)).text()).toBe('reachable fixture');
+    expect(
+      await app.evaluate(
+        async ({ net }, url) => (await net.fetch(url)).text(),
+        url,
+      ),
+    ).toBe('reachable fixture');
+    const baseline = requests;
+    const result = await page.evaluate(async (url) => {
+      const violation = new Promise<{ directive: string; uri: string }>(
+        (resolve) => {
+          document.addEventListener(
+            'securitypolicyviolation',
+            (event) => {
+              resolve({
+                directive: event.effectiveDirective,
+                uri: event.blockedURI,
+              });
+            },
+            { once: true },
+          );
+        },
+      );
+      const outcome = await fetch(url).then(
+        () => 'allowed',
+        () => 'blocked',
+      );
+      return { outcome, violation: await violation };
+    }, url);
+    expect(result).toEqual({
+      outcome: 'blocked',
+      violation: { directive: 'connect-src', uri: url },
+    });
+    expect(requests).toBe(baseline);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
+
 test('failed disk writes keep edits visible for retry and never show a false saved state', async () => {
   await launch(generatePlan(syntheticProfile, '2026-11-03'));
   const statePath = path.join(dataDir, 'rider-state.json');
@@ -466,12 +702,21 @@ test('failed disk writes keep edits visible for retry and never show a false sav
   );
 });
 
-test('offline edits and optional FTP work, with keyboard focus contained in the ride editor', async () => {
-  await launch(generatePlan({ ...syntheticProfile, ftp: null }, '2026-11-03'));
+test('offline edits and optional FTP work, with keyboard focus contained in the ride editor', async ({}, info) => {
+  const seed = generatePlan({ ...syntheticProfile, ftp: null }, '2026-11-03');
+  await launch(seed);
   await page.context().setOffline(true);
   await page.locator('.workout-tile').first().click();
   await expect(page.locator('.interval-row').first()).toContainText('% FTP');
   await page.getByRole('button', { name: 'Edit scheduled ride' }).click();
+  const editedDate = await page.getByLabel('Ride date').inputValue();
+  const editedWorkout = await page
+    .getByLabel('Workout', { exact: true })
+    .inputValue();
+  const editedRide = seed.sessions.find(
+    (ride) => ride.date === editedDate && ride.workoutId === editedWorkout,
+  )!;
+  expect(editedRide).toBeDefined();
   await page.getByLabel('Notes').fill('<b>Keep this as a note</b>');
   await page.getByRole('button', { name: 'Save ride', exact: true }).focus();
   await page.keyboard.press('Tab');
@@ -483,10 +728,101 @@ test('offline edits and optional FTP work, with keyboard focus contained in the 
   await page.getByRole('button', { name: 'Save ride', exact: true }).click();
   await expect(page.getByText('<b>Keep this as a note</b>')).toBeVisible();
   await expect(page.locator('.ride-notes b')).toHaveCount(0);
+  const statePath = path.join(dataDir, 'rider-state.json');
+  const saved = JSON.parse(await readFile(statePath, 'utf8')) as RiderState;
+  expect(saved.sessions.find((ride) => ride.id === editedRide.id)?.notes).toBe(
+    '<b>Keep this as a note</b>',
+  );
+  await info.attach('before-restart-state', {
+    body: JSON.stringify(saved),
+    contentType: 'application/json',
+  });
+  const trace = info.outputPath('before-restart-trace.zip');
+  await app.context().tracing.stop({ path: trace });
+  await info.attach('before-restart-trace', {
+    path: trace,
+    contentType: 'application/zip',
+  });
   await app.close();
   await launch();
-  await page.locator('.workout-tile').first().click();
+  expect(JSON.parse(await readFile(statePath, 'utf8'))).toEqual(saved);
+  expect(
+    JSON.parse((await page.evaluate(() => window.dropped!.read()))!),
+  ).toEqual(saved);
+  const dateLabel = parseDate(editedDate).toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+  await page
+    .locator('.calendar-day')
+    .filter({ has: page.getByLabel(dateLabel, { exact: true }) })
+    .locator('.workout-tile')
+    .click();
   await expect(page.getByText('<b>Keep this as a note</b>')).toBeVisible();
+});
+
+test('onboarding colors keep readable text, controls and keyboard focus', async () => {
+  await launch();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await contrast(page.locator('.onboarding-message p'));
+  await contrast(page.locator('.intro-copy'));
+  await contrast(page.locator('.goal-option.selected small'));
+  await contrast(page.locator('.goal-option.selected > svg'), 'color', 3);
+  await contrast(page.locator('.goal-option.selected'), 'border-top-color', 3);
+  await contrast(
+    page.locator('.selected .radio-mark'),
+    'background-color',
+    3,
+    true,
+  );
+  const input = page.getByLabel('What should we call you?');
+  await contrast(input, 'border-top-color', 3);
+  await page.keyboard.press('Tab');
+  await input.focus();
+  await expect(input).toHaveCSS('outline-style', 'solid');
+  await contrast(input, 'outline-color', 3, true);
+  const goal = page.locator('.goal-option.selected');
+  await goal.locator('input').focus();
+  await expect(goal).toHaveCSS('outline-style', 'solid');
+  await contrast(goal, 'outline-color', 3, true);
+  const action = page.getByRole('button', { name: 'Continue', exact: true });
+  await contrast(action);
+  await action.hover();
+  await contrast(action);
+  await action.click();
+  await contrast(page.getByRole('alert'));
+});
+
+test('workspace colors preserve contrast for selection, hover, chart fills and secondary text', async () => {
+  await launch(generatePlan(syntheticProfile, '2026-11-03'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await contrast(page.locator('.sidebar nav .active'));
+  await contrast(page.locator('.workspace-label'));
+  await contrast(page.locator('.rider-button small'));
+  await contrast(page.locator('.page-heading p'));
+  await contrast(page.locator('.local-status'));
+  const navigation = page.locator('.sidebar nav button').nth(1);
+  await navigation.hover();
+  await contrast(navigation);
+  await page.keyboard.press('Tab');
+  await navigation.focus();
+  await expect(navigation).toHaveCSS('outline-style', 'solid');
+  await contrast(navigation, 'outline-color', 3, true);
+  for (const tile of await page.locator('.workout-tile').all()) {
+    await tile.hover();
+    await contrast(tile.locator('.tile-category'));
+    for (const bar of await tile.locator('.chart-block').all())
+      await contrast(bar, 'fill', 3);
+  }
+  await navigation.click();
+  await contrast(page.locator('.filter-tabs .selected'));
+  for (const category of ['endurance', 'tempo', 'recovery'])
+    await contrast(page.locator(`.chart-block.${category}`).first(), 'fill', 3);
+  await contrast(page.locator('.library-card p').first());
+  await page.getByRole('button', { name: /Rolling hills/ }).click();
+  await contrast(page.locator('.chart-tick').first(), 'fill');
+  await contrast(page.locator('.chart-caption'));
 });
 
 test('development: the Electron renderer loads through Vite with its CSP intact', async () => {
@@ -559,6 +895,7 @@ test('performance: startup, navigation and a 1000-session calendar have repeatab
   const calendarMs = performance.now() - calendarStart;
   const metrics = {
     platform: process.platform,
+    background: process.env.DROPPED_BACKGROUND_TESTS === '1',
     electron: await app.evaluate(() => process.versions.electron),
     startupMs,
     navigationMs,
