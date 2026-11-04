@@ -1,0 +1,146 @@
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  protocol,
+  net,
+  session,
+} = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'dropped',
+    privileges: { standard: true, secure: true, supportFetchAPI: true },
+  },
+]);
+
+const developmentURL = process.env.DROPPED_DEV_URL;
+if (developmentURL && developmentURL !== 'http://127.0.0.1:5173') {
+  throw new Error('DROPPED_DEV_URL must be the local development server.');
+}
+if (process.env.DROPPED_DATA_DIR)
+  app.setPath('userData', path.resolve(process.env.DROPPED_DATA_DIR));
+app.setName('Dropped');
+let window;
+let writeQueue = Promise.resolve();
+
+function trustedSender(event) {
+  const url = event.senderFrame?.url;
+  return (
+    event.sender === window?.webContents &&
+    (developmentURL
+      ? url?.startsWith(`${developmentURL}/`)
+      : url?.startsWith('dropped://app/'))
+  );
+}
+
+app.whenReady().then(() => {
+  protocol.handle('dropped', (request) => {
+    const url = new URL(request.url);
+    if (url.hostname !== 'app')
+      return new Response('Not found', { status: 404 });
+    const root = path.join(__dirname, '..', 'dist');
+    const requested = decodeURIComponent(url.pathname);
+    const file = path.resolve(
+      root,
+      `.${requested === '/' ? '/index.html' : requested}`,
+    );
+    if (!file.startsWith(`${root}${path.sep}`))
+      return new Response('Forbidden', { status: 403 });
+    return net.fetch(pathToFileURL(file).href);
+  });
+  session.defaultSession.setPermissionRequestHandler(
+    (_contents, _permission, callback) => callback(false),
+  );
+  session.defaultSession.setPermissionCheckHandler(() => false);
+
+  const statePath = path.join(app.getPath('userData'), 'rider-state.json');
+  ipcMain.handle('state:read', async (event) => {
+    if (!trustedSender(event)) throw new Error('Untrusted request.');
+    try {
+      return await fs.readFile(statePath, 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw new Error(`Unable to read rider data: ${error.message}`);
+    }
+  });
+  ipcMain.handle('state:write', async (event, data) => {
+    if (!trustedSender(event)) throw new Error('Untrusted request.');
+    if (typeof data !== 'string' || Buffer.byteLength(data) > 2_000_000) {
+      throw new Error('Invalid rider data.');
+    }
+    const parsed = JSON.parse(data);
+    if (
+      parsed.version !== 1 ||
+      !parsed.profile ||
+      !Array.isArray(parsed.sessions)
+    ) {
+      throw new Error('Unsupported rider data.');
+    }
+    const write = writeQueue.then(async () => {
+      await fs.mkdir(path.dirname(statePath), { recursive: true });
+      const temporary = `${statePath}.tmp`;
+      await fs.writeFile(temporary, data, { encoding: 'utf8', mode: 0o600 });
+      await fs.rename(temporary, statePath);
+    });
+    writeQueue = write.catch((error) =>
+      console.error('Rider data write failed:', error.message),
+    );
+    await write;
+  });
+
+  const createWindow = () => {
+    window = new BrowserWindow({
+      width: 1440,
+      height: 960,
+      minWidth: 900,
+      minHeight: 650,
+      title: 'Dropped',
+      backgroundColor: '#f6f7f3',
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 20, y: 20 },
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.cjs'),
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        webSecurity: true,
+      },
+    });
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.on('will-navigate', (event) => event.preventDefault());
+    window.loadURL(developmentURL || 'dropped://app/');
+    window.on('closed', () => {
+      window = undefined;
+    });
+  };
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
+      { role: 'editMenu' },
+      {
+        label: 'View',
+        submenu: [
+          { role: 'reload' },
+          { role: 'resetZoom' },
+          { role: 'zoomIn' },
+          { role: 'zoomOut' },
+          { role: 'togglefullscreen' },
+        ],
+      },
+      { role: 'windowMenu' },
+    ]),
+  );
+  createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
