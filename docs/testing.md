@@ -35,6 +35,8 @@ npm run test:performance
 
 For Linux without a display, use `xvfb-run --auto-servernum npm run test:desktop`. Run only the underlying suite after an existing production build with `npx playwright test`.
 
+The duplicate-launch helper obtains the executable from Electron's `process.execPath`; Playwright's parent process can be a shell on Windows. Both Linux test processes use Playwright's `--no-sandbox` launch setting because the hosted runner does not configure Chromium's SUID helper. This flag is confined to the E2E harness. Production window settings remain sandboxed, and these Linux runs do not establish OS-level sandbox coverage.
+
 `DROPPED_EVIDENCE_DIR=/absolute/private/path` also copies named screenshots and performance metrics to a local evidence folder. This path must be private. Tests normally write to `test-results/` and `playwright-report/`, both ignored by Git. Failure traces contain rendered synthetic state; avoid adapting these fixtures to real rider information.
 
 Set `DROPPED_EXECUTABLE` to an unpacked application's executable to run the same suite against a packaged build. On macOS this is `release/mac-arm64/Dropped.app/Contents/MacOS/Dropped` on Apple Silicon, or the corresponding x64 path.
@@ -48,6 +50,8 @@ Axe scans the real Electron renderer using legacy mode because Electron cannot c
 Automation checks common contrast, semantic, and accessible-name problems. It does not establish complete WCAG compliance. Manual review remains necessary for VoiceOver/NVDA announcements, reading order, graph comprehension without vision, reduced motion, operating-system scaling, high-contrast mode, and longer translations. Current keyboard tests cover core navigation and dialog focus; they are not an exhaustive audit of every key combination.
 
 Computed contrast reports retain the rendered colors and each measured ratio. Text checks require at least 4.5:1; control borders, selected indicators, chart fills and focus outlines require 3:1. Hover checks run with reduced motion so they measure the final state. The offline restart case retains synthetic pre-restart state and its first-process trace to distinguish persistence failures from reopening the wrong calendar item.
+
+Minimum-height checks record every edge of the focused sidebar control against the sidebar and viewport, allowing at most one CSS pixel of scroll-offset rounding. Contrast scans and keyboard navigation run after those bounds assertions.
 
 ## Security scope
 

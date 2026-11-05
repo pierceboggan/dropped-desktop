@@ -45,10 +45,18 @@ function launchEnvironment() {
     if (
       value !== undefined &&
       key !== 'ELECTRON_RUN_AS_NODE' &&
-      key !== 'DROPPED_DEV_URL'
+      key !== 'DROPPED_DEV_URL' &&
+      key !== 'NODE_OPTIONS'
     )
       env[key] = value;
   return { ...env, DROPPED_DATA_DIR: dataDir };
+}
+function launchArguments() {
+  return [
+    // Match Playwright's Linux launcher in both test processes.
+    ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+    ...(process.env.DROPPED_EXECUTABLE ? [] : ['.']),
+  ];
 }
 async function launch(seed?: RiderState, developmentURL?: string) {
   if (seed)
@@ -59,7 +67,7 @@ async function launch(seed?: RiderState, developmentURL?: string) {
   const start = performance.now();
   app = await _electron.launch({
     executablePath: process.env.DROPPED_EXECUTABLE,
-    args: process.env.DROPPED_EXECUTABLE ? [] : ['.'],
+    args: launchArguments(),
     env: {
       ...launchEnvironment(),
       ...(developmentURL ? { DROPPED_DEV_URL: developmentURL } : {}),
@@ -75,16 +83,14 @@ async function launch(seed?: RiderState, developmentURL?: string) {
   startupMs = performance.now() - start;
 }
 async function secondLaunch() {
-  const child = spawn(
-    process.env.DROPPED_EXECUTABLE ?? app.process().spawnfile,
-    process.env.DROPPED_EXECUTABLE ? [] : ['.'],
-    {
-      env: launchEnvironment(),
-      windowsHide: true,
-      signal: AbortSignal.timeout(10_000),
-    },
-  );
+  const executable = await app.evaluate(() => process.execPath);
+  const child = spawn(executable, launchArguments(), {
+    env: launchEnvironment(),
+    windowsHide: true,
+    signal: AbortSignal.timeout(10_000),
+  });
   let errors = '';
+  child.stdout.resume();
   child.stderr.on('data', (data) => (errors += data.toString()));
   const [code] = await once(child, 'close');
   expect(code, errors).toBe(0);
@@ -455,28 +461,38 @@ test('workout library and detail show real intervals, optional power targets and
     BrowserWindow.getAllWindows()[0].setSize(900, 650),
   );
   const rider = page.locator('.rider-button');
-  await rider.focus();
-  await expect(rider).toBeInViewport({ ratio: 1 });
-  const bounds = await rider.evaluate((element) => {
-    const sidebar = element.closest('.sidebar')!.getBoundingClientRect();
-    const footer = element.getBoundingClientRect();
-    return {
-      top: footer.top - sidebar.top,
-      bottom: sidebar.bottom - footer.bottom,
-    };
-  });
-  expect(bounds.top).toBeGreaterThanOrEqual(0);
-  expect(bounds.bottom).toBeGreaterThanOrEqual(0);
+  async function checkSidebarBounds(control: Locator, name: string) {
+    await control.focus();
+    await expect(control).toBeInViewport();
+    const bounds = await control.evaluate((element) => {
+      const sidebar = element.closest('.sidebar')!.getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      return {
+        top: rect.top - Math.max(0, sidebar.top),
+        bottom: Math.min(window.innerHeight, sidebar.bottom) - rect.bottom,
+        left: rect.left - Math.max(0, sidebar.left),
+        right: Math.min(window.innerWidth, sidebar.right) - rect.right,
+      };
+    });
+    await info.attach(`minimum-height-${name}-bounds`, {
+      body: JSON.stringify(bounds),
+      contentType: 'application/json',
+    });
+    // Chromium rounds scroll offsets to CSS pixels while layout stays fractional.
+    for (const [edge, pixels] of Object.entries(bounds))
+      expect(pixels, `${name} ${edge} inset`).toBeGreaterThanOrEqual(-1);
+  }
+  await checkSidebarBounds(rider, 'rider');
   await contrast(rider.locator('small'));
   await accessibility(info, 'minimum-height-detail');
   await rider.click();
   await expect(
     page.getByRole('heading', { name: 'Your rider profile' }),
   ).toBeVisible();
-  await page.locator('.sidebar nav button').first().focus();
-  await expect(page.locator('.sidebar nav button').first()).toBeInViewport({
-    ratio: 1,
-  });
+  await checkSidebarBounds(
+    page.locator('.sidebar nav button').first(),
+    'navigation',
+  );
 });
 
 test('a second process preserves saved rides and unfinished edits in the owning window', async () => {
