@@ -41,13 +41,9 @@ describe('conservative workout bounds', () => {
     expect(withinAdaptationBounds(before, steady(45, 70), 'reduce')).toBe(
       false,
     );
-    expect(
-      withinAdaptationBounds(
-        before,
-        { ...steady(45), category: 'tempo' },
-        'reduce',
-      ),
-    ).toBe(false);
+    expect(withinAdaptationBounds(before, steady(45, 50), 'reduce')).toBe(
+      false,
+    );
     const variable = {
       ...steady(50),
       blocks: [
@@ -62,11 +58,11 @@ describe('conservative workout bounds', () => {
   });
 
   it('never increases demanding or recovery workouts', () => {
-    for (const category of ['recovery', 'tempo', 'threshold', 'vo2'] as const) {
+    for (const intensity of [45, 80, 100, 115]) {
       expect(
         withinAdaptationBounds(
-          { ...steady(50), category },
-          { ...steady(55), category },
+          steady(50, intensity),
+          steady(55, intensity),
           'increase',
         ),
       ).toBe(false);

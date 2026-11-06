@@ -410,34 +410,40 @@ describe('explicit acceptance, freshness and undo', () => {
       effort: 'easy',
       recordedAt: now - 1,
     });
-
-    it('does not compound a reduction when the same feedback is saved again', () => {
-      const value = context();
-      const proposal = reviewAdaptations(value, now).proposal!;
-      const changed = acceptAdaptation(value, proposal, now);
-      // Keep an eligible prescription so the receipt, rather than catalogue
-      // availability, determines whether the evidence can be reused.
-      changed.sessions[0] = value.sessions[0];
-      value.feedback[0].recordedAt = now + 1;
-      expect(
-        reviewAdaptations({ ...value, ...changed }, now + 2).proposal,
-      ).toBeNull();
-    });
-
-    it('retains the conservative missed-work guard after a calendar entry is removed', () => {
-      const value = increaseContext();
-      value.feedback.push({
-        kind: 'missed-session',
-        sessionId: 'removed-session',
-        recordedAt: now - 1,
-      });
-      expect(reviewAdaptations(value, now).proposal).toBeNull();
-    });
     expect(
       reviewAdaptations({ ...value, ...changed }, now + 2).proposal,
     ).toBeNull();
   });
 
+  it('does not compound a reduction when the same feedback is saved again', () => {
+    const value = context();
+    const proposal = reviewAdaptations(value, now).proposal!;
+    const changed = acceptAdaptation(value, proposal, now);
+    // Keep an eligible prescription so the receipt, rather than catalogue
+    // availability, determines whether the evidence can be reused.
+    changed.sessions[0] = value.sessions[0];
+    value.feedback[0].recordedAt = now + 1;
+    value.plan!.id = 'another-plan';
+    expect(
+      reviewAdaptations({ ...value, ...changed }, now + 2).proposal,
+    ).toBeNull();
+  });
+
+  it('uses the prescription intensity when an endurance label hides hard work', () => {
+    const value = increaseContext();
+    value.rides[0].prescription.workout.blocks[1].intensity = 100;
+    expect(reviewAdaptations(value, now).proposal).toBeNull();
+  });
+
+  it('retains the conservative missed-work guard after a calendar entry is removed', () => {
+    const value = increaseContext();
+    value.feedback.push({
+      kind: 'missed-session',
+      sessionId: 'removed-session',
+      recordedAt: now - 1,
+    });
+    expect(reviewAdaptations(value, now).proposal).toBeNull();
+  });
   it('refuses forged replacement payloads and stale effort writes', () => {
     const value = context();
     const proposal = reviewAdaptations(value, now).proposal!;
