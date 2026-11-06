@@ -93,6 +93,10 @@ import { formatClock, playerMetric } from './player/presentation';
 import { STALE_MS } from './bluetooth/protocol';
 import type { RideSummary } from './recording/types';
 import './integration.css';
+import {
+  TrainerControl,
+  type TrainerControlHandle,
+} from './trainer/TrainerControl';
 
 type Page =
   | 'calendar'
@@ -165,6 +169,7 @@ export default function App() {
   const [error, setError] = useState('');
   const saveLock = useRef(false);
   const currentState = useRef<RiderState | null>(null);
+  const trainerControl = useRef<TrainerControlHandle>(null);
   const content = useRef<HTMLElement>(null);
 
   async function load() {
@@ -206,6 +211,7 @@ export default function App() {
       )
         return;
       event.preventDefault();
+      trainerControl.current?.disengage('Navigating away.');
       setPage(
         event.key === '1'
           ? 'calendar'
@@ -250,6 +256,7 @@ export default function App() {
     }
   };
   function go(next: Page) {
+    trainerControl.current?.disengage('Navigating away.');
     setPage(next);
     setDetail(null);
     setEditProfile(false);
@@ -1079,6 +1086,16 @@ export default function App() {
               )}
             </>
           )}
+          <div
+            hidden={page !== 'player' || Boolean(detail)}
+            className="trainer-control-panel"
+          >
+            <TrainerControl
+              ref={trainerControl}
+              player={player.controller}
+              devices={devices.controller}
+            />
+          </div>
         </main>
       </div>
       {message && <SaveMessage>{message}</SaveMessage>}
