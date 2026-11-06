@@ -64,14 +64,27 @@ npm run format:check
 npm test
 npm run test:desktop
 npm run test:performance
+npm run test:package
 npm run package
 ```
 
 `npm run package` produces an unpacked application in `release/`. The macOS build is unsigned for local development. Signing, notarization, installers, and automatic updates need a later release workflow.
 
+### App icon
+
+The app uses the selected **Ride day** artwork: a coral calendar with an ivory page and dark cyclist. `assets/icons/ride-day-source.png` preserves the approved original. Its SHA-256 is `1600f9e532f879d1204c19436bd9f436e4c6d52b3387f9e4562a95317747f95a`.
+
+The derived 1024px PNG keeps the original transparent canvas and rounded corners. macOS packages use the multi-resolution ICNS; Windows embeds the ICO's 16, 24, 32, 48, 64, 128 and 256px frames. Linux windows use the PNG, which is bundled with the app. Development launches also set the macOS Dock icon. The artwork does not change the in-app palette or navigation.
+
+Runtime PNG/ICO files are copied to the package's `resources/icons/` directory, outside the ASAR archive, so native icon loaders can read them directly.
+
+The generated assets are committed, so normal builds need no image-processing tools. To regenerate them, use Python 3 with Pillow 11.3.0 and run `python3 scripts/generate-icons.py`. The script verifies the approved source hash before resizing; it preserves framing and colors without cropping or adding a background.
+
+`npm run test:package` builds into the separate `release/icon-check/` directory, verifies the macOS bundle icon or Windows executable icon resources, and launches an isolated packaged-app icon smoke test. It leaves other bundles and rider data untouched.
+
 The Electron E2E suite launches the production build with isolated synthetic rider data. It checks offline behavior and persistence by closing and reopening the desktop process. See [the coverage matrix](docs/testing.md) for exact coverage, performance measurement definitions, and manual review limits.
 
-GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, checks TypeScript and Electron syntax, verifies formatting, runs domain tests, builds, and exercises Electron. Failure screenshots/traces, axe reports, and performance measurements stay in private Actions artifacts for seven days.
+GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, checks TypeScript and Electron syntax, verifies formatting, runs domain tests, builds, and exercises Electron. Each platform also packages the app and runs the icon smoke test. Failure screenshots/traces, axe reports, and performance measurements stay in private Actions artifacts for seven days.
 
 ## Structure
 

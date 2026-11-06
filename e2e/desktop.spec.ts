@@ -21,6 +21,7 @@ import { performance } from 'node:perf_hooks';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import {
   addDays,
   defaultProfile,
@@ -237,6 +238,71 @@ test.afterEach(async ({}, info) => {
   if (app) await app.close();
   await rm(dataDir, { recursive: true, force: true });
   expect(failures).toEqual([]);
+});
+
+test('app icon loads the approved artwork with its transparent framing', async ({}, info) => {
+  await launch();
+  const actual = await app.evaluate(({ app, nativeImage }) => {
+    const path = process.getBuiltinModule('path');
+    const fs = process.getBuiltinModule('fs');
+    const { createHash } = process.getBuiltinModule('crypto');
+    const directory = path.join(
+      app.isPackaged
+        ? process.resourcesPath
+        : path.join(app.getAppPath(), 'assets'),
+      'icons',
+    );
+    const image = nativeImage.createFromPath(path.join(directory, 'icon.png'));
+    const { width, height } = image.getSize();
+    const bitmap = image.toBitmap();
+    const alphaAt = (x: number, y: number) => bitmap[(y * width + x) * 4 + 3];
+    return {
+      packaged: app.isPackaged,
+      size: image.getSize(),
+      corners: [
+        alphaAt(0, 0),
+        alphaAt(width - 1, 0),
+        alphaAt(0, height - 1),
+        alphaAt(width - 1, height - 1),
+      ],
+      center: alphaAt(Math.floor(width / 2), Math.floor(height / 2)),
+      hashes: ['icon.png', 'icon.ico'].map((file) =>
+        createHash('sha256')
+          .update(fs.readFileSync(path.join(directory, file)))
+          .digest('hex'),
+      ),
+      runtimeIconEmpty: nativeImage
+        .createFromPath(
+          path.join(
+            directory,
+            process.platform === 'win32' ? 'icon.ico' : 'icon.png',
+          ),
+        )
+        .isEmpty(),
+    };
+  });
+  expect(actual.packaged).toBe(Boolean(process.env.DROPPED_EXECUTABLE));
+  expect(actual.size).toEqual({ width: 1024, height: 1024 });
+  expect(actual.corners).toEqual([0, 0, 0, 0]);
+  expect(actual.center).toBe(254);
+  expect(actual.runtimeIconEmpty).toBe(false);
+  expect(actual.hashes).toEqual(
+    await Promise.all(
+      ['icon.png', 'icon.ico'].map(async (file) =>
+        createHash('sha256')
+          .update(await readFile(path.join('assets', 'icons', file)))
+          .digest('hex'),
+      ),
+    ),
+  );
+  await info.attach('app-icon', {
+    path: 'assets/icons/icon.png',
+    contentType: 'image/png',
+  });
+  await info.attach('app-icon-checks', {
+    body: JSON.stringify(actual, null, 2),
+    contentType: 'application/json',
+  });
 });
 
 test('onboarding validates preferences and persists a real Electron profile across restart', async ({}, info) => {

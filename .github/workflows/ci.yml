@@ -39,6 +39,12 @@ jobs:
       - name: Electron E2E (macOS and Windows)
         if: runner.os != 'Linux'
         run: npx playwright test
+      - name: Packaged icon smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum npm run test:package
+      - name: Packaged icon smoke test (macOS and Windows)
+        if: runner.os != 'Linux'
+        run: npm run test:package
       - name: Retain private test evidence
         if: always()
         uses: actions/upload-artifact@v4

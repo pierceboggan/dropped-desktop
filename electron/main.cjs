@@ -6,6 +6,7 @@ const {
   protocol,
   net,
   session,
+  nativeImage,
 } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -60,6 +61,20 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    const iconPath = path.join(
+      app.isPackaged
+        ? process.resourcesPath
+        : path.join(__dirname, '..', 'assets'),
+      'icons',
+      process.platform === 'win32' ? 'icon.ico' : 'icon.png',
+    );
+    const icon = nativeImage.createFromPath(iconPath);
+    if (icon.isEmpty()) throw new Error(`Unable to load app icon: ${iconPath}`);
+    if (process.platform === 'darwin' && !app.isPackaged)
+      app.dock.setIcon(icon);
+    if (process.platform === 'win32')
+      app.setAppUserModelId('com.dropped.desktop');
+
     protocol.handle('dropped', (request) => {
       const url = new URL(request.url);
       if (url.hostname !== 'app')
@@ -122,6 +137,7 @@ if (!app.requestSingleInstanceLock()) {
         minWidth: 900,
         minHeight: 650,
         title: 'Dropped',
+        icon,
         backgroundColor: '#f7f8fa',
         titleBarStyle: 'hiddenInset',
         trafficLightPosition: { x: 20, y: 20 },

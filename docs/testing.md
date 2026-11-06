@@ -21,6 +21,7 @@ All fixtures use synthetic riders in temporary, isolated data folders. The suite
 | Accessibility       | axe WCAG 2 A/AA and 2.1 A/AA scans across main surfaces and minimum-height detail; computed contrast for secondary text, actions, hover/selected states, input borders, chart fills and keyboard focus                                                            |
 | Performance         | Cold process launch to visible heading and loaded fonts, library navigation, week navigation with 1,000 saved sessions                                                                                                                                            |
 | Development entry   | Electron loads the Vite renderer with its CSP and advances through onboarding; packaged runs skip this development-only check                                                                                                                                     |
+| App icon            | Development and packaged launches load the selected artwork; packaged PNG/ICO hashes match the committed assets, PNG is 1024px with transparent corners and the source's center alpha of 254, and the platform runtime icon decodes successfully                  |
 
 Domain tests additionally enumerate all 127 nonempty availability patterns at five time budgets. They check daily and weekly limits, reduced final-week volume, at most one demanding session, new-rider behavior, local date arithmetic, and interval-duration consistency.
 
@@ -31,6 +32,7 @@ Use Node 22 and `npm ci`.
 ```sh
 npm run test:desktop
 npm run test:performance
+npm run test:package
 ```
 
 For Linux without a display, use `xvfb-run --auto-servernum npm run test:desktop`. Run only the underlying suite after an existing production build with `npx playwright test`.
@@ -40,6 +42,10 @@ The duplicate-launch helper obtains the executable from Electron's `process.exec
 `DROPPED_EVIDENCE_DIR=/absolute/private/path` also copies named screenshots and performance metrics to a local evidence folder. This path must be private. Tests normally write to `test-results/` and `playwright-report/`, both ignored by Git. Failure traces contain rendered synthetic state; avoid adapting these fixtures to real rider information.
 
 Set `DROPPED_EXECUTABLE` to an unpacked application's executable to run the same suite against a packaged build. On macOS this is `release/mac-arm64/Dropped.app/Contents/MacOS/Dropped` on Apple Silicon, or the corresponding x64 path.
+
+`npm run test:package` builds the current platform into `release/icon-check/`, with publishing disabled. On macOS it reads `CFBundleIconFile` through `plutil` and compares the referenced ICNS to the committed file. On Windows it parses PE resources and checks that one icon group contains every approved ICO frame with matching dimensions and bytes. Linux's unpacked target has no installer or desktop-entry integration; its window icon is loaded from the bundled PNG. All platforms then launch the packaged executable for the icon E2E, saving separate evidence under `test-results/packaged/` and `playwright-report/packaged/`.
+
+The icon case attaches the PNG and its measured properties. Native OS icon caching, Dock/taskbar appearance at different display scales, and installed Linux desktop entries still require manual review. The approved artwork's transparent margin is preserved when generating smaller representations.
 
 On a shared desktop, run with `DROPPED_BACKGROUND_TESTS=1` to avoid taking keyboard focus from the user. This mode requires an explicit `DROPPED_DATA_DIR`, which the test harness supplies. Initial windows stay hidden; the duplicate-launch case shows its window without activating it. CI leaves this option unset to exercise normal window activation. Background-mode timing measurements should be compared only with other background-mode runs.
 
