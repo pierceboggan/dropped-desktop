@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { PlayerController } from '../player/controller';
+import { createRideStore } from '../../electron/recording/store.mjs';
+import { RecordingController, recoveryPacket } from './controller';
+import { epoch, header } from './fixtures.test-helper';
+import type { RideAPI } from './types';
+
+let directory: string;
+const controllers: RecordingController[] = [];
+beforeEach(async () => {
+  directory = await mkdtemp(
+    path.join(os.tmpdir(), 'dropped-recording-controller-'),
+  );
+});
+afterEach(async () => {
+  controllers.forEach((controller) => controller.dispose());
+  controllers.length = 0;
+  await rm(directory, { recursive: true, force: true });
+});
+function setup(apiOverride?: RideAPI) {
+  let time = { monotonicMs: 10000, unixMs: epoch };
+  const player = new PlayerController(
+    () => ({ monotonicMs: time.monotonicMs, wallTimeMs: time.unixMs }),
+    () => header().id,
+  );
+  const store = createRideStore(directory);
+  const api: RideAPI = apiOverride ?? {
+    ...store,
+    exportFit: async () => ({ cancelled: false }),
+  };
+  const recording = new RecordingController(
+    player,
+    api,
+    () => ({
+      trainer: {
+        status: 'connected',
+        power: { value: 150, at: time.monotonicMs },
+      },
+      heartRate: { status: 'disconnected' },
+    }),
+    () => time,
+  );
+  controllers.push(recording);
+  return {
+    player,
+    recording,
+    store,
+    advance(ms: number, wallMs = ms) {
+      time = {
+        monotonicMs: time.monotonicMs + ms,
+        unixMs: time.unixMs + wallMs,
+      };
+      player.tick();
+    },
+  };
+}
+it('coalesces telemetry, records pauses and keeps full-command skipped outcomes', async () => {
+  const { player, recording, store, advance } = setup();
+  await recording.start(header().prescription.workout, 200);
+  for (let i = 0; i < 100; i++) advance(10);
+  expect(recording.getSnapshot().recording?.summary.sampleCount).toBe(1);
+  recording.command('pause');
+  advance(10000);
+  recording.command('resume');
+  advance(1000);
+  recording.command('skip');
+  await recording.flush();
+  const saved = await store.read(header().id);
+  expect(saved).toMatchObject({
+    activeMs: 2000,
+    elapsedMs: 12000,
+    intervalIndex: 1,
+    lastExecutionSequence: player.getSnapshot()?.sequence,
+  });
+  expect(saved.intervals[0].outcome).toBe('skipped');
+  expect(recoveryPacket(saved).results).toEqual([
+    { index: 0, outcome: 'skipped', activeElapsedMs: 2000 },
+  ]);
+});
+it('restores paused at the durable point, then resumes without downtime or duplicate events', async () => {
+  const first = setup();
+  await first.recording.start(header().prescription.workout, 200);
+  first.advance(1000);
+  await first.recording.flush();
+  const saved = await createRideStore(directory).read(header().id);
+  first.recording.dispose();
+  const second = setup();
+  second.advance(3600000);
+  second.recording.restore(saved);
+  expect(second.player.getSnapshot()?.status).toBe('paused');
+  second.advance(10000);
+  second.recording.command('resume');
+  second.advance(1000);
+  await second.recording.flush();
+  const next = await second.store.read(header().id);
+  expect(next.activeMs).toBe(2000);
+  expect(next.elapsedMs).toBe(2000);
+  expect(next.lastRecordedAt).toBe(epoch + 3611000);
+  expect(next.lastSeq).toBe(saved.lastSeq + 2);
+  expect(next.lastExecutionSequence).toBe(saved.lastExecutionSequence + 1);
+});
+it('can keep a restored paused ride as interrupted and prevents terminal restoration', async () => {
+  const first = setup();
+  await first.recording.start(header().prescription.workout, 200);
+  first.advance(1000);
+  await first.recording.flush();
+  first.recording.dispose();
+  const saved = await createRideStore(directory).read(header().id);
+  const second = setup();
+  second.advance(3600000);
+  second.recording.restore(saved);
+  second.recording.command('finish');
+  await second.recording.flush();
+  const ended = await second.store.read(header().id);
+  expect(ended).toMatchObject({
+    outcome: 'interrupted',
+    recoverable: false,
+    activeMs: 1000,
+  });
+  expect(() => recoveryPacket(ended)).toThrow('ended');
+});
+it('pauses on a save failure and retries retained events before explicit resume', async () => {
+  const store = createRideStore(directory);
+  const append = vi.fn(store.append);
+  const { recording, player, advance } = setup({
+    ...store,
+    append,
+    exportFit: async () => ({ cancelled: false }),
+  });
+  await recording.start(header().prescription.workout, 200);
+  advance(1000);
+  append.mockRejectedValueOnce(new Error('Synthetic disk full'));
+  await expect(recording.flush()).rejects.toThrow('disk full');
+  await Promise.resolve();
+  expect(player.getSnapshot()?.status).toBe('paused');
+  expect(recording.getSnapshot().error).toBe('Synthetic disk full');
+  expect(() => recording.command('resume')).toThrow('needs to finish saving');
+  await recording.retry();
+  recording.command('resume');
+  advance(1000);
+  await recording.flush();
+  expect((await store.read(header().id)).activeMs).toBe(2000);
+});
+it('records a wall-clock discontinuity as paused without backdating below prior saves', async () => {
+  const { recording, player, store, advance } = setup();
+  await recording.start(header().prescription.workout, 200);
+  advance(1000);
+  await recording.flush();
+  advance(1000, -60000);
+  expect(player.getSnapshot()?.pauseReason).toBe('clock-gap');
+  await recording.flush();
+  const saved = await store.read(header().id);
+  expect(saved.activeMs).toBe(1000);
+  expect(saved.lastRecordedAt).toBe(epoch + 1000);
+});

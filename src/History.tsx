@@ -305,10 +305,7 @@ export default function History({
             stay unmeasured.
           </p>
           <div className="ride-history-table-wrap">
-            <table>
-              <caption className="sr-only">
-                Interval outcomes and measured power
-              </caption>
+            <table aria-label="Interval outcomes and measured power">
               <thead>
                 <tr>
                   <th>Interval</th>

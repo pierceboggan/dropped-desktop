@@ -18,7 +18,7 @@ export type RecordingStatus = {
   error: string | null;
   lastSavedAt: number;
 };
-type EventInput = RideEvent extends infer E
+export type EventInput = RideEvent extends infer E
   ? E extends RideEvent
     ? Omit<E, 'seq'>
     : never
@@ -54,6 +54,15 @@ export class RideRecorder {
       );
     return new RideRecorder(api, initialSummary(header));
   }
+  static restore(api: RideAPI, summary: RideSummary) {
+    if (summary.outcome !== null)
+      throw new Error('A finished ride cannot be resumed.');
+    return new RideRecorder(api, {
+      ...summary,
+      status: 'paused',
+      recoverable: false,
+    });
+  }
   private status(): RecordingStatus {
     return {
       summary: this.summary,
@@ -72,21 +81,32 @@ export class RideRecorder {
     return () => this.listeners.delete(listener);
   };
   enqueue(input: EventInput) {
+    this.enqueueMany([input]);
+  }
+  enqueueMany(inputs: EventInput[]) {
     if (this.error)
       throw new Error(
         `Recording is paused until saving succeeds: ${this.error}`,
       );
-    if (this.pending.length >= MAX_BATCH) {
+    if (this.pending.length + inputs.length > MAX_BATCH) {
       this.error =
         'Recording buffer is full. Pause the workout and retry saving.';
       this.publish();
       throw new Error(this.error);
     }
-    const event = { ...input, seq: this.summary.lastSeq + 1 } as RideEvent;
-    this.summary = applyEvent(this.summary, event);
-    this.pending.push(event);
+    let summary = this.summary;
+    const events = inputs.map((input) => {
+      const event = { ...input, seq: summary.lastSeq + 1 } as RideEvent;
+      summary = applyEvent(summary, event);
+      return event;
+    });
+    this.summary = summary;
+    this.pending.push(...events);
     this.publish();
-    if (this.pending.length === MAX_BATCH || event.type === 'finish')
+    if (
+      this.pending.length === MAX_BATCH ||
+      events.some((event) => event.type === 'finish')
+    )
       void this.flush().catch(() => {});
   }
   flush(): Promise<void> {

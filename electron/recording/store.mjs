@@ -190,6 +190,7 @@ export function createRideStore(directory, { io = fs } = {}) {
             throw new Error(
               'Ride ID already belongs to a different prescription.',
             );
+          if (existing.summary.lastSeq === 0) live.add(header.id);
           remember(header.id, existing);
           return present(existing);
         } catch (error) {

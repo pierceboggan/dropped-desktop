@@ -125,7 +125,7 @@ export function initialSummary(input) {
     outcome: null,
     recoverable: false,
     lastSeq: 0,
-    lastExecutionSequence: 0,
+    lastExecutionSequence: 2,
     lastRecordedAt: header.startedAt,
     endedAt: null,
     elapsedMs: 0,
