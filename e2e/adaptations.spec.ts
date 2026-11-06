@@ -272,9 +272,7 @@ test('production effort feedback is optional and saves independently of adjustme
   await app!.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setSize(1100, 900),
   );
-  await page
-    .getByRole('heading', { name: 'How did that ride feel?' })
-    .scrollIntoViewIfNeeded();
+  await page.locator('form.adaptation-panel').scrollIntoViewIfNeeded();
   await evidence(info, 'adaptation-effort-feedback');
   await openReview();
   await expect(
