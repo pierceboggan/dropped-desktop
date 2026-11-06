@@ -164,4 +164,30 @@ describe('plan-aware calendar integration', () => {
       }),
     ).toMatch(/plan limit/);
   });
+
+  it('protects preserved manual rides from demanding additions just outside a plan week', () => {
+    const state = fixture();
+    state.profile = {
+      ...defaultProfile,
+      weeklyHours: 8,
+      availability: [240, 240, 240, 240, 240, 240, 240],
+    };
+    state.sessions[0].date = '2026-11-13';
+    const manual: RideSession = {
+      id: 'preserved',
+      date: '2026-11-09',
+      workoutId: 'tempo-45',
+      notes: 'Keep recovery before this ride',
+      source: 'manual',
+    };
+    state.sessions.push(manual);
+    expect(sessionConflict(state, manual)).toBeNull();
+    const addition = { ...manual, id: 'outside', date: '2026-11-08' };
+    expect(scheduleConflict(state, addition)).toMatch(
+      /two clear calendar days/,
+    );
+    expect(
+      scheduleConflict(state, { ...addition, date: '2026-11-06' }),
+    ).toBeNull();
+  });
 });
