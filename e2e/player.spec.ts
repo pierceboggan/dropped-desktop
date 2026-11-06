@@ -54,7 +54,9 @@ test.beforeEach(async () => {
   });
   page = await app.firstWindow();
   page.on('pageerror', (error) => failures.push(error.message));
-  await page.clock.install();
+  const clockStart = Date.now();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(clockStart + 60_000);
   await page.reload();
   await expect(
     page.getByRole('heading', { name: 'Isolated player fixture' }),
@@ -182,6 +184,7 @@ test('player restores saved progress paused and waits for explicit resume', asyn
 });
 
 test('player controls fit desktop sizes with accessible simulated proof', async ({}, info) => {
+  await page.clock.resume();
   await page.getByRole('button', { name: 'Start simulated workout' }).click();
   await page.clock.runFor(15_000);
   const evidenceDir = process.env.DROPPED_EVIDENCE_DIR;
