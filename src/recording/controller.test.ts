@@ -4,7 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { PlayerController } from '../player/controller';
 import { createRideStore } from '../../electron/recording/store.mjs';
-import { RecordingController, recoveryPacket } from './controller';
+import {
+  RecordingController,
+  recoveryPacket,
+  type RecordingDevices,
+} from './controller';
 import { epoch, header } from './fixtures.test-helper';
 import type { RideAPI } from './types';
 
@@ -20,7 +24,10 @@ afterEach(async () => {
   controllers.length = 0;
   await rm(directory, { recursive: true, force: true });
 });
-function setup(apiOverride?: RideAPI) {
+function setup(
+  apiOverride?: RideAPI,
+  devicesOverride?: () => RecordingDevices,
+) {
   let time = { monotonicMs: 10000, unixMs: epoch };
   const player = new PlayerController(
     () => ({ monotonicMs: time.monotonicMs, wallTimeMs: time.unixMs }),
@@ -34,13 +41,14 @@ function setup(apiOverride?: RideAPI) {
   const recording = new RecordingController(
     player,
     api,
-    () => ({
-      trainer: {
-        status: 'connected',
-        power: { value: 150, at: time.monotonicMs },
-      },
-      heartRate: { status: 'disconnected' },
-    }),
+    devicesOverride ??
+      (() => ({
+        trainer: {
+          status: 'connected',
+          power: { value: 150, at: time.monotonicMs },
+        },
+        heartRate: { status: 'disconnected' },
+      })),
     () => time,
   );
   controllers.push(recording);
@@ -79,6 +87,31 @@ it('coalesces telemetry, records pauses and keeps full-command skipped outcomes'
   expect(recoveryPacket(saved).results).toEqual([
     { index: 0, outcome: 'skipped', activeElapsedMs: 2000 },
   ]);
+});
+it('records heart rate only from the selected heart-rate source', async () => {
+  const devices: RecordingDevices = {
+    trainer: { status: 'connected', heartRate: { value: 175, at: 11000 } },
+    heartRate: {
+      status: 'disconnected',
+      heartRate: { value: 100, at: 11000 },
+    },
+  };
+  const { recording, store, advance } = setup(undefined, () => devices);
+  await recording.start(header().prescription.workout, 200);
+  advance(1000);
+  await recording.flush();
+  expect((await store.read(header().id)).heartRate.coveredMs).toBe(0);
+  devices.heartRate = { status: 'connected' };
+  advance(1000);
+  await recording.flush();
+  expect((await store.read(header().id)).heartRate.coveredMs).toBe(0);
+  devices.heartRate.heartRate = { value: 130, at: 13000 };
+  advance(1000);
+  await recording.flush();
+  expect((await store.read(header().id)).heartRate).toMatchObject({
+    mean: 130,
+    coveredMs: 1000,
+  });
 });
 it('restores paused at the durable point, then resumes without downtime or duplicate events', async () => {
   const first = setup();
