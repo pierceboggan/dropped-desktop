@@ -11,6 +11,7 @@ const {
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { createBluetoothChooser } = require('./bluetooth.cjs');
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -37,6 +38,7 @@ function trustedSender(event) {
   const url = event.senderFrame?.url;
   return (
     event.sender === window?.webContents &&
+    event.senderFrame === window?.webContents.mainFrame &&
     (developmentURL
       ? url?.startsWith(`${developmentURL}/`)
       : url?.startsWith('dropped://app/'))
@@ -94,6 +96,21 @@ if (!app.requestSingleInstanceLock()) {
     );
     session.defaultSession.setPermissionCheckHandler(() => false);
 
+    const bluetooth = createBluetoothChooser((update) => {
+      if (window && !window.webContents.isDestroyed())
+        window.webContents.send('bluetooth:devices', update);
+    });
+    for (const [channel, handler] of [
+      ['bluetooth:begin', () => bluetooth.begin()],
+      ['bluetooth:choose', (id, deviceId) => bluetooth.choose(id, deviceId)],
+      ['bluetooth:end', (id) => bluetooth.end(id)],
+    ]) {
+      ipcMain.handle(channel, (event, ...args) => {
+        if (!trustedSender(event)) throw new Error('Untrusted request.');
+        return handler(...args);
+      });
+    }
+
     const statePath = path.join(app.getPath('userData'), 'rider-state.json');
     ipcMain.handle('state:read', async (event) => {
       if (!trustedSender(event)) throw new Error('Untrusted request.');
@@ -150,7 +167,31 @@ if (!app.requestSingleInstanceLock()) {
         },
       });
       window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      window.webContents.on('will-navigate', (event) => event.preventDefault());
+      window.webContents.on(
+        'select-bluetooth-device',
+        (event, devices, callback) =>
+          bluetooth.update(
+            event,
+            devices,
+            callback,
+            trustedSender({
+              sender: window.webContents,
+              senderFrame: window.webContents.mainFrame,
+            }),
+          ),
+      );
+      window.webContents.on('will-navigate', (event) => {
+        bluetooth.cancel();
+        event.preventDefault();
+      });
+      window.webContents.on(
+        'did-start-navigation',
+        (_event, _url, inPlace, isMainFrame) => {
+          if (isMainFrame && !inPlace) bluetooth.cancel();
+        },
+      );
+      window.webContents.on('render-process-gone', () => bluetooth.cancel());
+      window.on('close', () => bluetooth.cancel());
       window.loadURL(developmentURL || 'dropped://app/');
       window.on('closed', () => {
         window = undefined;

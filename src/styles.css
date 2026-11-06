@@ -61,6 +61,217 @@
   --overlay-backdrop: #161b2559;
   --toast-shadow: #161b2520;
 }
+.devices-page {
+  max-width: 1120px;
+}
+.device-mode,
+.readings-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.device-mode {
+  color: var(--muted);
+  font-size: 12px;
+}
+.live-readings {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 24px;
+}
+.readings-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.readings-heading > span,
+.device-footnote,
+.device-privacy {
+  font-size: 12px;
+  color: var(--muted);
+}
+.device-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 28px 0 24px;
+}
+.device-metric {
+  padding: 0 24px;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.device-metric:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.device-metric dt {
+  font-size: 14px;
+  font-weight: 600;
+}
+.device-metric dt span {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.device-metric .metric-value {
+  margin: 10px 0;
+  font-size: clamp(36px, 5vw, 64px);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.device-metric .metric-meta {
+  margin: 0;
+}
+.device-metric.is-live .metric-value {
+  color: var(--ink);
+}
+.device-metric p,
+.device-metric small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.device-metric.is-live p {
+  color: var(--success);
+}
+.device-metric small {
+  display: block;
+  margin-top: 4px;
+}
+.device-connections {
+  margin: 24px 0;
+}
+.device-row {
+  display: flex;
+  gap: 16px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+  align-items: flex-start;
+}
+.device-row-icon {
+  color: var(--accent);
+  padding-top: 2px;
+}
+.device-row-body {
+  flex: 1;
+  min-width: 0;
+}
+.device-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  margin: 8px 0 3px;
+  overflow-wrap: anywhere;
+}
+.device-status,
+.device-services {
+  font-size: 12px;
+  color: var(--muted);
+}
+.device-services {
+  margin-top: 4px;
+}
+.device-warning {
+  font-size: 12px;
+  margin-top: 8px;
+  color: var(--error-ink);
+}
+.device-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.device-actions .button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: wait;
+}
+.pairing-help {
+  font-size: 13px;
+  margin: 24px 0;
+}
+.pairing-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.pairing-help summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.pairing-help h3 {
+  margin: 20px 0 6px;
+}
+.pairing-help p {
+  max-width: 72ch;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.bluetooth-chooser {
+  display: grid;
+  gap: 16px;
+  font-size: 13px;
+}
+.bluetooth-chooser > p {
+  color: var(--muted);
+}
+.bluetooth-chooser legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.bluetooth-chooser .modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bluetooth-chooser fieldset {
+  display: grid;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 5px;
+}
+.bluetooth-choice {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.bluetooth-choice:has(:checked) {
+  background: var(--selection);
+  border-color: var(--selection-border);
+}
+.bluetooth-choice span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.bluetooth-choice small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 4px;
+}
+@media (max-width: 1020px) {
+  .live-readings {
+    padding: 20px;
+  }
+  .device-metric {
+    padding: 0 16px;
+  }
+  .device-row {
+    flex-wrap: wrap;
+  }
+  .device-actions {
+    flex-direction: row;
+    align-items: center;
+    margin-left: 38px;
+  }
+}
 * {
   box-sizing: border-box;
 }
