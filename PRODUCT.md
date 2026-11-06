@@ -20,7 +20,7 @@ Help a rider choose a realistic routine, understand each workout, and organize t
 
 The first desktop increment includes onboarding, a training calendar, an editable rider profile, and workout details. It works offline without an account or backend and saves changes locally. Starter sessions are illustrative prescriptions, never evidence of completed rides.
 
-An initial plan respects the rider's weekly budget and daily availability. Its deterministic rules are explained in the interface. Sensor connections, live ride recording, AI adaptation, and cloud sync are outside this increment.
+An initial plan respects the rider's weekly budget and daily availability. Its deterministic rules are explained in the interface. Devices supports user-selected Bluetooth trainer and heart-rate connections with local, live readings. Trainer control, live ride recording, AI adaptation and cloud sync are outside this increment.
 
 ## Evidence on Hand
 

@@ -1,0 +1,138 @@
+.modal:has(.personal-workout-editor) {
+  width: min(840px, calc(100vw - 48px));
+}
+.personal-workout-editor {
+  padding: 0 28px 24px;
+}
+.personal-workout-editor p,
+.personal-workout-editor li {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.personal-workout-editor h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+.personal-workout-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.personal-workout-note svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.personal-workout-note p {
+  margin: 0;
+}
+.personal-workout-fields,
+.personal-intervals {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.personal-workout-fields {
+  display: grid;
+  gap: 8px;
+}
+.personal-workout-fields > input,
+.personal-workout-fields > textarea {
+  margin-bottom: 12px;
+}
+.personal-workout-editor label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.personal-preview {
+  padding: 12px 20px;
+  background: var(--surface-subtle);
+  border-radius: 10px;
+  margin: 16px 0 24px;
+}
+.personal-preview .workout-chart.compact {
+  height: 90px;
+}
+.personal-intervals {
+  display: grid;
+  gap: 12px;
+}
+.personal-interval {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 100px 100px;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.personal-interval label,
+.personal-shortening-controls label {
+  display: grid;
+  gap: 6px;
+}
+.personal-shortening {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.personal-shortening-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.personal-shortening-controls input {
+  max-width: 150px;
+}
+.personal-shortening-review {
+  margin-top: 20px;
+}
+.personal-shortening-review table {
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  border-collapse: collapse;
+}
+.personal-shortening-review th,
+.personal-shortening-review td {
+  padding: 9px 5px;
+  border-bottom: 1px solid var(--line);
+}
+.personal-import {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+}
+.personal-import-warnings {
+  background: var(--warning-surface);
+  border: 1px solid var(--warning-border);
+  padding: 16px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+.personal-review-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.personal-review-check input {
+  flex-shrink: 0;
+}
+.personal-pending {
+  text-align: right;
+}
+@media (max-width: 600px) {
+  .personal-workout-editor {
+    padding: 0 16px 16px;
+  }
+  .personal-interval {
+    grid-template-columns: 1fr 1fr;
+  }
+  .personal-interval label:first-child {
+    grid-column: 1 / -1;
+  }
+}
