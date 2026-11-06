@@ -38,6 +38,14 @@ Unit tests cover interval boundaries, pause/resume, skip/finish/cancel, optional
 
 The fixture establishes component behavior. Library launch, the shared device controller, durable recording recovery, and ERG consent still require integrated-app coverage after their shared changes land. Real sleep/wake on each OS, physical sensor timing, and screen-reader announcements require manual review.
 
+## Plan builder coverage
+
+`src/planning.test.ts` checks sparse and dense availability across experience levels, recent workloads and 0.5-15-hour ceilings. It verifies exact per-day/per-week limits, gradual volume ceilings, recovery weeks, intensity suitability, date/event conflicts, year/DST boundaries and demanding-day spacing across block boundaries. Application cases retain existing rides and notes, count saved snapshot prescriptions, reject stale or modified previews and prevent duplicate application or calendar overflow. Existing starter/library tests continue to run unchanged.
+
+`npx playwright test e2e/planning.spec.ts` exercises the real `PlanBuilder` component in a hidden, isolated Electron fixture served by Vite on loopback. It covers create/preview/confirmation/apply, local persistence across a renderer reload, protected manual rides, calendar changes while previewing, failed saves and retry, keyboard controls, a 900x650 layout and axe scans. It writes named screenshots to the private `DROPPED_EVIDENCE_DIR` when configured. The fixture has its own synthetic data directory, storage key and test controls; it never opens the live application data.
+
+This scoped fixture verifies the component and its append API. Production navigation, v2 disk persistence of `trainingPlans`, and personal-workout IDs depend on the coordinated player/storage integration and require their production Electron checks. The snapshot resolver prerequisite is included here; the existing v1 schema continues to reject personal IDs until that migration lands. The fixture does not establish clinical safety or individualized training effectiveness.
+
 ## Commands
 
 Use Node 22 and `npm ci`.

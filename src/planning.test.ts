@@ -424,4 +424,25 @@ describe('safe append and protected calendars', () => {
       planInputSchema.safeParse({ ...input, availability: [60] }).success,
     ).toBe(false);
   });
+
+  it('rejects a snapshot-only change to a reviewed prescription', () => {
+    const preview = buildPlan(input, [], today);
+    const original = preview.sessions[0];
+    const altered = {
+      ...preview,
+      sessions: [
+        {
+          ...original,
+          workoutSnapshot: snapshotWorkout({
+            ...workoutById(original.workoutId),
+            blocks: [
+              { label: 'Short easy preview', minutes: 5, intensity: 45 },
+            ],
+          }),
+        },
+        ...preview.sessions.slice(1),
+      ],
+    };
+    expect(() => applyPlan(altered, [], today)).toThrow(/preview changed/);
+  });
 });

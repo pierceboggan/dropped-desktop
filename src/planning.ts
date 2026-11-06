@@ -137,6 +137,8 @@ export function planSessionConflict(
   candidate: RideSession,
   week: PlanWeek,
 ): string | null {
+  const suitability = styleConflict(input);
+  if (suitability) return suitability;
   if (
     monday(candidate.date) !== week.startDate ||
     candidate.date < input.startDate ||
@@ -199,12 +201,7 @@ function validateCalendar(sessions: RideSession[]) {
 export const calendarFingerprint = (sessions: RideSession[]) =>
   JSON.stringify([...sessions].sort((a, b) => a.id.localeCompare(b.id)));
 const recipe = (sessions: RideSession[]) =>
-  sessions.map(({ date, workoutId, notes, source }) => ({
-    date,
-    workoutId,
-    notes,
-    source,
-  }));
+  sessions.map(({ id: _id, ...ride }) => ride);
 
 export function buildPlan(
   rawInput: PlanInput,
