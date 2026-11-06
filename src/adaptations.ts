@@ -16,7 +16,11 @@ import {
   type RideFeedback,
 } from './adaptationData';
 import { ADAPTATION_LIMITS, boundedAlternatives } from './adaptationBounds';
-import { resolveSessionWorkout, snapshotWorkout } from './personal-workouts';
+import {
+  resolveSessionWorkout,
+  snapshotWorkout,
+  workoutCategory,
+} from './personal-workouts';
 import { planSessionConflict } from './planning';
 import type { AppliedPlan, PlanWeek } from './planning-schema';
 import type { RideSummary } from './recording/types';
@@ -80,6 +84,11 @@ function contextKey(context: AdaptationContext, now: number): string {
       outcome: ride.outcome,
       recoverable: ride.recoverable,
       prescription: ride.prescription,
+      intervals: ride.intervals.map(({ index, outcome, activeMs }) => ({
+        index,
+        outcome,
+        activeMs,
+      })),
     })),
     feedback: context.feedback,
     receipts: context.receipts,
@@ -200,7 +209,7 @@ export function reviewAdaptations(
     return (
       finalized(ride, now) &&
       ride.status === 'completed' &&
-      ride.prescription.workout.category === 'endurance' &&
+      workoutCategory(ride.prescription.workout) === 'endurance' &&
       ride.activeMs >= duration(ride.prescription.workout) * 60_000 * 0.9 &&
       ride.intervals.length === ride.prescription.workout.blocks.length &&
       ride.intervals.every((interval) => interval.outcome === 'completed') &&
@@ -246,8 +255,8 @@ export function reviewAdaptations(
     if (!week) continue;
     const original = resolveSessionWorkout(before);
     if (
-      original.category !==
-      (hard ? hard.prescription.workout.category : 'endurance')
+      workoutCategory(original) !==
+      (hard ? workoutCategory(hard.prescription.workout) : 'endurance')
     )
       continue;
     if (
@@ -288,7 +297,7 @@ export function reviewAdaptations(
       )
         continue;
       if (conflict(context, after, week)) continue;
-      const key = JSON.stringify([1, plan.id, direction, evidenceIds]);
+      const key = JSON.stringify([1, direction, evidenceIds]);
       if (context.receipts.some((receipt) => receipt.proposalKey === key))
         return hold(
           'This evidence has already been reviewed. Keep the current plan until new ride feedback is available.',
