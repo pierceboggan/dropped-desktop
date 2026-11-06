@@ -1,0 +1,52 @@
+.erg-controls {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+}
+.erg-controls header,
+.erg-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.erg-controls input[type='number'] {
+  max-width: 180px;
+}
+.erg-warning {
+  padding: 12px;
+  color: var(--warning-ink);
+  background: var(--warning-surface);
+  border-radius: 7px;
+}
+.erg-controls .erg-consent {
+  display: flex;
+  gap: 12px;
+  align-items: start;
+  line-height: 1.5;
+}
+.erg-consent input {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.erg-detail {
+  color: var(--muted);
+  font-size: 13px;
+}
+.erg-disengage {
+  background: var(--destructive);
+  color: var(--white);
+  border: 0;
+  border-radius: 7px;
+  padding: 14px 20px;
+  font-weight: 700;
+  min-height: 48px;
+}
+.erg-disengage:hover {
+  background: var(--destructive-hover);
+}
