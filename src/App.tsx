@@ -1,0 +1,1293 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Bike,
+  BookOpen,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Flag,
+  Leaf,
+  MapPin,
+  Mountain,
+  Plus,
+  RefreshCw,
+  Settings2,
+  ShieldCheck,
+  Target,
+  Trash2,
+  UserRound,
+  X,
+} from 'lucide-react';
+import {
+  addDays,
+  capacityWarning,
+  dateKey,
+  DAYS,
+  duration,
+  formatMinutes,
+  generatePlan,
+  GOALS,
+  monday,
+  parseDate,
+  sessionSchema,
+  weekMinutes,
+  WORKOUTS,
+  workoutById,
+  type Profile,
+  type RiderState,
+  type RideSession,
+  type Workout,
+} from './domain';
+import { loadState, saveState } from './storage';
+import {
+  Brand,
+  Category,
+  Modal,
+  SaveMessage,
+  WorkoutChart,
+  WorkoutTile,
+} from './components';
+import ProfileForm from './ProfileForm';
+
+type Page = 'calendar' | 'library' | 'profile';
+type Detail = { workoutId: string; sessionId?: string };
+const shortDate = (date: string) =>
+  parseDate(date).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
+const fullDate = (date: string) =>
+  parseDate(date).toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+const shortcutModifier = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl+';
+
+export default function App() {
+  const [state, setState] = useState<RiderState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState<Page>('calendar');
+  const [week, setWeek] = useState(monday(dateKey(new Date())));
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [editProfile, setEditProfile] = useState(false);
+  const [editor, setEditor] = useState<{
+    date: string;
+    session?: RideSession;
+    workoutId?: string;
+  } | null>(null);
+  const [rebuild, setRebuild] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const saveLock = useRef(false);
+  const content = useRef<HTMLElement>(null);
+
+  async function load() {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const saved = await loadState();
+      setState(saved);
+      if (saved) setWeek(monday(saved.planStart));
+    } catch (cause) {
+      setLoadError(
+        cause instanceof Error
+          ? cause.message
+          : 'Your saved data could not be read.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(''), 5000);
+    return () => clearTimeout(timer);
+  }, [message]);
+  useEffect(() => {
+    content.current?.scrollTo(0, 0);
+    content.current?.focus();
+  }, [page, detail, editProfile]);
+  useEffect(() => {
+    function navigate(event: KeyboardEvent) {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        !['1', '2', '3'].includes(event.key) ||
+        document.querySelector('dialog[open]')
+      )
+        return;
+      event.preventDefault();
+      setPage(
+        event.key === '1'
+          ? 'calendar'
+          : event.key === '2'
+            ? 'library'
+            : 'profile',
+      );
+      setDetail(null);
+      setEditProfile(false);
+    }
+    window.addEventListener('keydown', navigate);
+    return () => window.removeEventListener('keydown', navigate);
+  }, []);
+  async function persist(next: RiderState, notice: string) {
+    if (saveLock.current)
+      throw new Error('A save is already in progress. Try again in a moment.');
+    saveLock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await saveState(next);
+      setState(next);
+      setMessage(notice);
+    } finally {
+      saveLock.current = false;
+      setBusy(false);
+    }
+  }
+  function go(next: Page) {
+    setPage(next);
+    setDetail(null);
+    setEditProfile(false);
+    setError('');
+  }
+  if (loading)
+    return (
+      <div className="loading-screen">
+        <Brand />
+        <div className="loading-skeleton" />
+        <p>Opening your training space...</p>
+      </div>
+    );
+  if (loadError)
+    return (
+      <div className="load-error">
+        <ShieldCheck size={36} />
+        <h1>Your training data needs attention.</h1>
+        <p role="alert">{loadError}</p>
+        <p>
+          The saved file has been preserved. Check that your device has
+          available storage and that the app can access its data folder.
+        </p>
+        <button className="button primary" onClick={() => void load()}>
+          Try again
+        </button>
+      </div>
+    );
+  if (!state)
+    return (
+      <ProfileForm
+        onboarding
+        busy={busy}
+        onSave={async (profile) => {
+          const next = generatePlan(profile);
+          await persist(next, 'Your first weeks are ready.');
+          setWeek(next.planStart);
+        }}
+      />
+    );
+
+  const selectedSession = detail?.sessionId
+    ? state.sessions.find((session) => session.id === detail.sessionId)
+    : undefined;
+  const total = weekMinutes(state.sessions, week);
+  const weekSessions = state.sessions.filter(
+    (session) => monday(session.date) === week,
+  );
+  const tempoMinutes = weekSessions.reduce((sum, session) => {
+    const workout = workoutById(session.workoutId);
+    return (
+      sum +
+      workout.blocks
+        .filter((block) => block.intensity >= 78)
+        .reduce((minutes, block) => minutes + block.minutes, 0)
+    );
+  }, 0);
+  const nextSession = [...state.sessions]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .find((session) => session.date >= dateKey(new Date()));
+  const days = Array.from({ length: 7 }, (_, index) => addDays(week, index));
+  const viewWorkout = (session: RideSession) =>
+    setDetail({ workoutId: session.workoutId, sessionId: session.id });
+  const issues = weekSessions.filter((session) =>
+    capacityWarning(state.profile, state.sessions, session),
+  );
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <Brand />
+        </div>
+        <div className="workspace-label">YOUR TRAINING SPACE</div>
+        <nav aria-label="Main navigation">
+          <button
+            className={page === 'calendar' ? 'active' : ''}
+            onClick={() => go('calendar')}
+            aria-current={page === 'calendar' ? 'page' : undefined}
+          >
+            <CalendarDays size={19} />
+            Calendar<span className="nav-shortcut">{shortcutModifier}1</span>
+          </button>
+          <button
+            className={page === 'library' ? 'active' : ''}
+            onClick={() => go('library')}
+            aria-current={page === 'library' ? 'page' : undefined}
+          >
+            <BookOpen size={19} />
+            Workout library
+            <span className="nav-shortcut">{shortcutModifier}2</span>
+          </button>
+          <button
+            className={page === 'profile' ? 'active' : ''}
+            onClick={() => go('profile')}
+            aria-current={page === 'profile' ? 'page' : undefined}
+          >
+            <UserRound size={19} />
+            Rider profile
+            <span className="nav-shortcut">{shortcutModifier}3</span>
+          </button>
+        </nav>
+        <div className="sidebar-plan">
+          <div className="plan-line">
+            <span className="small-route">
+              <RouteMark />
+            </span>
+            <span>Room to ride</span>
+          </div>
+          <p>{GOALS[state.profile.goal].title}</p>
+          <span>{state.profile.weeklyHours} hours a week, on your terms.</span>
+          <button
+            onClick={() => {
+              go('calendar');
+              setWeek(state.planStart);
+            }}
+          >
+            View your starter block
+            <ArrowRight size={15} />
+          </button>
+        </div>
+        <div className="sidebar-footer">
+          <span className="offline-state">
+            <span />
+            All yours. Saved locally.
+          </span>
+          <button className="rider-button" onClick={() => go('profile')}>
+            <span className="avatar">
+              {state.profile.name.charAt(0).toUpperCase()}
+            </span>
+            <span>
+              <strong>{state.profile.name}</strong>
+              <small>Your rider profile</small>
+            </span>
+            <Settings2 size={16} />
+          </button>
+        </div>
+      </aside>
+      <div className="main-shell">
+        <header className="titlebar">
+          <div>
+            <span>Dropped</span>
+            <ChevronRight size={13} />
+            <strong>
+              {detail
+                ? 'Workout details'
+                : page === 'calendar'
+                  ? 'Calendar'
+                  : page === 'library'
+                    ? 'Workout library'
+                    : 'Rider profile'}
+            </strong>
+          </div>
+          <span className="local-status">
+            <ShieldCheck size={14} />
+            {window.dropped ? 'On this device' : 'Browser preview'}
+          </span>
+        </header>
+        <main className="main-content" ref={content} tabIndex={-1}>
+          {error && (
+            <div className="error-banner" role="alert">
+              {error}
+              <button
+                className="icon-button"
+                onClick={() => setError('')}
+                aria-label="Dismiss error"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          {detail ? (
+            <WorkoutDetail
+              workout={workoutById(
+                selectedSession?.workoutId ?? detail.workoutId,
+              )}
+              session={selectedSession}
+              profile={state.profile}
+              onBack={() => setDetail(null)}
+              onSchedule={() =>
+                setEditor({
+                  date:
+                    selectedSession?.date ??
+                    (week > dateKey(new Date()) ? week : dateKey(new Date())),
+                  workoutId: selectedSession?.workoutId ?? detail.workoutId,
+                  session: selectedSession,
+                })
+              }
+              onRemove={
+                selectedSession
+                  ? async () => {
+                      await persist(
+                        {
+                          ...state,
+                          sessions: state.sessions.filter(
+                            (session) => session.id !== selectedSession.id,
+                          ),
+                        },
+                        'Ride removed from your calendar.',
+                      );
+                      setDetail(null);
+                    }
+                  : undefined
+              }
+              busy={busy}
+            />
+          ) : page === 'calendar' ? (
+            <>
+              <div className="page-heading">
+                <div>
+                  <h1>Your time. Your training.</h1>
+                  <p>
+                    A little structure for the roads ahead, {state.profile.name}
+                    .
+                  </p>
+                </div>
+                <button
+                  className="button primary"
+                  onClick={() =>
+                    setEditor({
+                      date:
+                        week > dateKey(new Date()) ? week : dateKey(new Date()),
+                    })
+                  }
+                >
+                  <Plus size={17} />
+                  Schedule a ride
+                </button>
+              </div>
+              <div className="plan-banner">
+                <div className="plan-banner-icon">
+                  <Mountain size={24} strokeWidth={1.5} />
+                </div>
+                <div>
+                  <strong>Your first four weeks</strong>
+                  <p>
+                    {shortDate(state.planStart)} –{' '}
+                    {shortDate(addDays(state.planStart, 27))}
+                    <span className="inline-dot" />
+                    Mostly easy, with room to grow.
+                  </p>
+                </div>
+                <span className="subtle-badge">Starter plan</span>
+                <button
+                  className="text-button"
+                  onClick={() => setRebuild(true)}
+                >
+                  <RefreshCw size={14} />
+                  Rebuild starter plan
+                </button>
+              </div>
+              <section
+                className="calendar-section"
+                aria-label="Weekly training calendar"
+              >
+                <div className="calendar-toolbar">
+                  <div className="week-title">
+                    <h2>
+                      {parseDate(week).toLocaleDateString(undefined, {
+                        month: 'long',
+                        year: 'numeric',
+                      })}
+                    </h2>
+                    <span>
+                      {shortDate(week)} – {shortDate(addDays(week, 6))}
+                    </span>
+                  </div>
+                  <div className="calendar-controls">
+                    <button
+                      className="button small secondary"
+                      onClick={() => setWeek(monday(dateKey(new Date())))}
+                    >
+                      Today
+                    </button>
+                    <div className="week-arrows">
+                      <button
+                        className="icon-button"
+                        aria-label="Previous week"
+                        onClick={() => setWeek(addDays(week, -7))}
+                      >
+                        <ChevronLeft size={18} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label="Next week"
+                        onClick={() => setWeek(addDays(week, 7))}
+                      >
+                        <ChevronRight size={18} />
+                      </button>
+                    </div>
+                    <span className="week-view">Week view</span>
+                  </div>
+                </div>
+                <div className="week-summary">
+                  <span>
+                    <Bike size={15} />
+                    <strong>{weekSessions.length} rides</strong> scheduled
+                  </span>
+                  <span>
+                    <Clock3 size={15} />
+                    <strong>{formatMinutes(total)}</strong> of{' '}
+                    {state.profile.weeklyHours}h available
+                  </span>
+                  <div
+                    className="week-budget"
+                    role="meter"
+                    aria-label="Weekly time used"
+                    aria-valuenow={total}
+                    aria-valuemin={0}
+                    aria-valuemax={Math.max(
+                      total,
+                      state.profile.weeklyHours * 60,
+                    )}
+                  >
+                    <span
+                      style={{
+                        width: `${Math.min(100, (total / (state.profile.weeklyHours * 60)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                {issues.length > 0 && (
+                  <p className="limit-warning" role="status">
+                    Some rides exceed your saved availability. Open a ride to
+                    reschedule it, or update your profile.
+                  </p>
+                )}
+                <div className="calendar-grid">
+                  {days.map((date, index) => {
+                    const sessions = state.sessions.filter(
+                      (session) => session.date === date,
+                    );
+                    const isToday = date === dateKey(new Date());
+                    return (
+                      <div
+                        className={`calendar-day ${isToday ? 'today' : ''}`}
+                        key={date}
+                      >
+                        <div className="day-header">
+                          <span>{DAYS[index].slice(0, 3)}</span>
+                          <strong aria-label={fullDate(date)}>
+                            {parseDate(date).getDate()}
+                          </strong>
+                          {isToday && <span className="today-dot" />}
+                        </div>
+                        <div className="day-content">
+                          {sessions.map((session) => (
+                            <WorkoutTile
+                              key={session.id}
+                              workout={workoutById(session.workoutId)}
+                              source={session.source}
+                              onClick={() => viewWorkout(session)}
+                            />
+                          ))}
+                          {!sessions.length && (
+                            <div className="rest-day">
+                              <Leaf size={19} strokeWidth={1.3} />
+                              <strong>
+                                {state.profile.availability[index]
+                                  ? 'Open for a ride'
+                                  : 'Room to recover'}
+                              </strong>
+                              <span>
+                                {state.profile.availability[index]
+                                  ? `${formatMinutes(state.profile.availability[index])} available`
+                                  : 'Enjoy the off-bike time'}
+                              </span>
+                            </div>
+                          )}
+                          <button
+                            className="add-day"
+                            aria-label={`Add ride on ${fullDate(date)}`}
+                            onClick={() => setEditor({ date })}
+                          >
+                            <Plus size={15} />
+                            <span>Add ride</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="calendar-legend">
+                  <span>
+                    <i className="endurance" />
+                    Endurance
+                  </span>
+                  <span>
+                    <i className="tempo" />
+                    Tempo
+                  </span>
+                  <span>
+                    <i className="recovery" />
+                    Recovery
+                  </span>
+                  <p>All calendar rides are planned sessions.</p>
+                </div>
+              </section>
+              <div className="calendar-bottom">
+                <section className="week-balance">
+                  <div className="section-title">
+                    <h2>The shape of your week</h2>
+                    <span>
+                      {total
+                        ? `${Math.round(((total - tempoMinutes) / total) * 100)}% easy time`
+                        : 'Ready when you are'}
+                    </span>
+                  </div>
+                  {total > 0 ? (
+                    <>
+                      <div className="balance-track">
+                        <div
+                          className="easy-segment"
+                          style={{
+                            width: `${((total - tempoMinutes) / total) * 100}%`,
+                          }}
+                        />
+                        <div
+                          className="tempo-segment"
+                          style={{ width: `${(tempoMinutes / total) * 100}%` }}
+                        />
+                      </div>
+                      <div className="balance-labels">
+                        <span>
+                          <i />
+                          Easy riding{' '}
+                          <strong>{formatMinutes(total - tempoMinutes)}</strong>
+                        </span>
+                        <span>
+                          <i />
+                          Tempo efforts{' '}
+                          <strong>{formatMinutes(tempoMinutes)}</strong>
+                        </span>
+                      </div>
+                      <p>
+                        Easy time includes warm-ups and recoveries. The starter
+                        block leaves most of your riding at a conversational
+                        effort.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        This week is open. Add a ride, or jump to the beginning
+                        of your starter block.
+                      </p>
+                      <button
+                        className="text-button"
+                        onClick={() => setWeek(state.planStart)}
+                      >
+                        Go to plan start
+                        <ArrowRight size={15} />
+                      </button>
+                    </>
+                  )}
+                </section>
+                <section className="next-ride">
+                  <div className="section-title">
+                    <h2>Next on the horizon</h2>
+                    <Flag size={17} />
+                  </div>
+                  {nextSession ? (
+                    <button onClick={() => viewWorkout(nextSession)}>
+                      <span className="next-ride-icon">
+                        <Bike size={24} />
+                      </span>
+                      <span>
+                        <small>{fullDate(nextSession.date)}</small>
+                        <strong>
+                          {workoutById(nextSession.workoutId).name}
+                        </strong>
+                        <span>
+                          {formatMinutes(
+                            duration(workoutById(nextSession.workoutId)),
+                          )}{' '}
+                          · {workoutById(nextSession.workoutId).category}
+                        </span>
+                      </span>
+                      <ArrowUpRight size={20} />
+                    </button>
+                  ) : (
+                    <p>
+                      Your calendar is clear. Schedule a ride when you're ready.
+                    </p>
+                  )}
+                  <div className="honest-note">
+                    <ShieldCheck size={14} />
+                    <span>
+                      Starter workouts. Adjust to your experience and how you
+                      feel.
+                    </span>
+                  </div>
+                </section>
+              </div>
+            </>
+          ) : page === 'library' ? (
+            <Library
+              onOpen={(workout) => setDetail({ workoutId: workout.id })}
+            />
+          ) : (
+            <>
+              <div className="page-heading">
+                <div>
+                  <h1>Your rider profile</h1>
+                  <p>A routine that starts with you.</p>
+                </div>
+                {!editProfile && (
+                  <button
+                    className="button primary"
+                    onClick={() => setEditProfile(true)}
+                  >
+                    <Settings2 size={17} />
+                    Edit profile
+                  </button>
+                )}
+              </div>
+              {editProfile ? (
+                <div className="profile-edit">
+                  <ProfileForm
+                    initial={state.profile}
+                    busy={busy}
+                    onCancel={() => setEditProfile(false)}
+                    onSave={async (profile) => {
+                      await persist(
+                        { ...state, profile },
+                        'Profile saved on this device.',
+                      );
+                      setEditProfile(false);
+                    }}
+                  />
+                </div>
+              ) : (
+                <ProfileView profile={state.profile} />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+      {message && <SaveMessage>{message}</SaveMessage>}
+      {editor && (
+        <ScheduleEditor
+          state={state}
+          initial={editor}
+          busy={busy}
+          onClose={() => setEditor(null)}
+          onSave={async (ride) => {
+            await persist(
+              {
+                ...state,
+                sessions: [
+                  ...state.sessions.filter((session) => session.id !== ride.id),
+                  ride,
+                ].sort((a, b) => a.date.localeCompare(b.date)),
+              },
+              editor.session ? 'Ride updated.' : 'Ride added to your calendar.',
+            );
+            setWeek(monday(ride.date));
+            setEditor(null);
+          }}
+        />
+      )}
+      {rebuild && (
+        <Modal title="Make a fresh start?" onClose={() => setRebuild(false)}>
+          <p className="modal-copy">
+            This replaces every ride in your calendar with a new four-week
+            starter block based on your current profile, beginning{' '}
+            {shortDate(generatePlan(state.profile).planStart)}. Your profile
+            stays saved.
+          </p>
+          <p className="modal-copy">
+            Custom rides and notes will be removed. This cannot be undone.
+          </p>
+          <div className="form-actions">
+            <button
+              className="button secondary"
+              onClick={() => setRebuild(false)}
+            >
+              Keep my calendar
+            </button>
+            <button
+              className="button primary"
+              disabled={busy}
+              onClick={async () => {
+                try {
+                  const next = generatePlan(state.profile);
+                  await persist(next, 'Your starter block has been rebuilt.');
+                  setWeek(next.planStart);
+                  setRebuild(false);
+                } catch (cause) {
+                  setError(
+                    cause instanceof Error
+                      ? cause.message
+                      : 'Could not rebuild your plan.',
+                  );
+                  setRebuild(false);
+                }
+              }}
+            >
+              {busy ? 'Saving...' : 'Replace calendar'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function RouteMark() {
+  return (
+    <svg
+      viewBox="0 0 30 30"
+      width="26"
+      height="26"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M6 24V14a5 5 0 0 1 10 0v1a4 4 0 0 0 8 0V6"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <circle cx="24" cy="5" r="3" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+function Library({ onOpen }: { onOpen: (workout: Workout) => void }) {
+  const [filter, setFilter] = useState('all');
+  const [query, setQuery] = useState('');
+  const workouts = WORKOUTS.filter(
+    (workout) =>
+      (filter === 'all' || workout.category === filter) &&
+      workout.name.toLowerCase().includes(query.toLowerCase()),
+  );
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <h1>Find your next ride.</h1>
+          <p>A small, considered collection to get you moving.</p>
+        </div>
+        <span className="subtle-badge">{WORKOUTS.length} starter workouts</span>
+      </div>
+      <div className="library-controls">
+        <div className="filter-tabs" aria-label="Filter workouts">
+          {['all', 'endurance', 'tempo', 'recovery'].map((item) => (
+            <button
+              aria-pressed={filter === item}
+              className={filter === item ? 'selected' : ''}
+              key={item}
+              onClick={() => setFilter(item)}
+            >
+              {item === 'all' ? 'All workouts' : item}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          aria-label="Search workouts"
+          placeholder="Find a workout..."
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+      <div className="library-grid">
+        {workouts.map((workout) => (
+          <button
+            className="library-card"
+            key={workout.id}
+            onClick={() => onOpen(workout)}
+          >
+            <div className="library-card-top">
+              <Category workout={workout} />
+              <span>{formatMinutes(duration(workout))}</span>
+            </div>
+            <h2>{workout.name}</h2>
+            <WorkoutChart workout={workout} compact />
+            <p>{workout.description}</p>
+            <span className="library-card-footer">
+              Explore workout
+              <ArrowUpRight size={17} />
+            </span>
+          </button>
+        ))}
+      </div>
+      {!workouts.length && (
+        <div className="empty-results">
+          <BookOpen size={32} />
+          <h2>No workouts match.</h2>
+          <p>Try another name or choose a different category.</p>
+          <button
+            className="button secondary"
+            onClick={() => {
+              setQuery('');
+              setFilter('all');
+            }}
+          >
+            Show all workouts
+          </button>
+        </div>
+      )}
+      <p className="library-disclaimer">
+        <ShieldCheck size={15} />
+        Illustrative training sessions for a starting routine. Choose efforts
+        that suit your experience.
+      </p>
+    </>
+  );
+}
+function ProfileView({ profile }: { profile: Profile }) {
+  return (
+    <div className="profile-view">
+      <section className="rider-overview">
+        <div className="large-avatar">
+          {profile.name.charAt(0).toUpperCase()}
+        </div>
+        <h2>{profile.name}</h2>
+        <p>
+          {profile.experience === 'new'
+            ? 'Finding a rhythm'
+            : profile.experience === 'regular'
+              ? 'Regular rider'
+              : 'Experienced rider'}
+        </p>
+        <div className="rider-goal">
+          <Target size={22} />
+          <span>
+            <small>Riding toward</small>
+            <strong>{GOALS[profile.goal].title}</strong>
+          </span>
+        </div>
+        <div className="profile-local">
+          <ShieldCheck size={18} />
+          <p>
+            Your profile lives on this device. No account or cloud connection is
+            required.
+          </p>
+        </div>
+      </section>
+      <div className="profile-facts">
+        <section>
+          <h2>Your training preferences</h2>
+          <dl className="facts-list">
+            <div>
+              <dt>
+                <Clock3 size={18} />
+                Weekly training limit
+              </dt>
+              <dd>{profile.weeklyHours} hours</dd>
+            </div>
+            <div>
+              <dt>
+                <Bike size={18} />
+                Experience
+              </dt>
+              <dd>
+                {profile.experience === 'new'
+                  ? 'Starting or returning'
+                  : profile.experience === 'regular'
+                    ? 'Riding regularly'
+                    : 'Structured training'}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <Target size={18} />
+                FTP estimate
+              </dt>
+              <dd>
+                {profile.ftp ? `${profile.ftp} watts` : 'Not set'}
+                <small>
+                  {profile.ftp
+                    ? 'Provided by you'
+                    : 'Effort cues are available'}
+                </small>
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <section className="profile-week">
+          <h2>A week with room to ride</h2>
+          <p>Your available time by day.</p>
+          <div className="availability-chart">
+            {DAYS.map((day, index) => (
+              <div key={day}>
+                <span>
+                  {profile.availability[index]
+                    ? formatMinutes(profile.availability[index])
+                    : 'Off'}
+                </span>
+                <div className="availability-bar-track">
+                  <i
+                    style={{
+                      height: `${(profile.availability[index] / Math.max(...profile.availability)) * 100}%`,
+                    }}
+                  />
+                </div>
+                <strong>{day.slice(0, 3)}</strong>
+              </div>
+            ))}
+          </div>
+        </section>
+        <div className="profile-note">
+          <Leaf size={20} />
+          <p>
+            A sustainable routine leaves room for life. Update your availability
+            whenever your week changes.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+function WorkoutDetail({
+  workout,
+  session,
+  profile,
+  onBack,
+  onSchedule,
+  onRemove,
+  busy,
+}: {
+  workout: Workout;
+  session?: RideSession;
+  profile: Profile;
+  onBack: () => void;
+  onSchedule: () => void;
+  onRemove?: () => Promise<void>;
+  busy: boolean;
+}) {
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <div className="workout-detail">
+      <button className="back-button" onClick={onBack}>
+        <ArrowLeft size={16} />
+        Back
+      </button>
+      <div className="detail-heading">
+        <div>
+          <Category workout={workout} />
+          <h1>{workout.name}</h1>
+          <p>{workout.description}</p>
+        </div>
+        <button className="button primary" onClick={onSchedule}>
+          {session ? <Settings2 size={17} /> : <Plus size={17} />}
+          {session ? 'Edit scheduled ride' : 'Schedule this ride'}
+        </button>
+      </div>
+      <div className="workout-meta">
+        <span>
+          <Clock3 size={18} />
+          <strong>{duration(workout)} min</strong>Duration
+        </span>
+        <span>
+          <Target size={18} />
+          <strong>
+            {workout.category === 'tempo'
+              ? '5–6'
+              : workout.category === 'recovery'
+                ? '1–2'
+                : '2–3'}{' '}
+            / 10
+          </strong>
+          Target effort
+        </span>
+        <span>
+          <Bike size={18} />
+          <strong>Indoor or outdoor</strong>Ride your way
+        </span>
+      </div>
+      <div className="detail-grid">
+        <div>
+          <section className="structure-panel">
+            <div className="section-title">
+              <h2>The shape of the ride</h2>
+              <span>% FTP</span>
+            </div>
+            <WorkoutChart workout={workout} ftp={profile.ftp} />
+            <div className="detail-chart-legend">
+              <Category workout={workout} />
+              <span>Easy warm-up & recovery</span>
+            </div>
+          </section>
+          <section className="interval-section">
+            <h2>One block at a time</h2>
+            <div className="interval-table">
+              <div className="interval-table-head">
+                <span>Block</span>
+                <span>Time</span>
+                <span>Target</span>
+              </div>
+              {workout.blocks.map((block, index) => (
+                <div className="interval-row" key={index}>
+                  <span>
+                    <i
+                      className={
+                        block.intensity >= 78
+                          ? 'tempo'
+                          : block.intensity < 50
+                            ? 'recovery'
+                            : 'endurance'
+                      }
+                    />
+                    {block.label}
+                  </span>
+                  <span>{block.minutes} min</span>
+                  <strong>
+                    {profile.ftp
+                      ? `${Math.round((profile.ftp * block.intensity) / 100)} W`
+                      : `${block.intensity}% FTP`}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+        <aside className="detail-aside">
+          {session && (
+            <section className="scheduled-card">
+              <CalendarDays size={21} />
+              <h3>On your calendar</h3>
+              <strong>{fullDate(session.date)}</strong>
+              <p>
+                {session.source === 'starter'
+                  ? 'From your starter plan'
+                  : 'Scheduled by you'}
+              </p>
+              <span className="subtle-badge">Planned</span>
+            </section>
+          )}
+          <section className="ride-cue">
+            <span className="cue-icon">
+              <MapPin size={22} />
+            </span>
+            <h3>Find your rhythm</h3>
+            <p>{workout.cue}</p>
+            <p>
+              {workout.category === 'tempo'
+                ? 'Use the easy sections to settle your breathing before the next effort.'
+                : 'You should be able to speak in full sentences throughout the ride.'}
+            </p>
+          </section>
+          {session?.notes && (
+            <section className="ride-notes">
+              <h3>Your ride notes</h3>
+              <p>{session.notes}</p>
+            </section>
+          )}
+          <div className="detail-footnote">
+            <ShieldCheck size={17} />
+            <p>
+              A starter workout, not a recorded ride. Power targets are
+              estimates from your FTP; use effort cues when riding without a
+              power meter.
+            </p>
+          </div>
+          {onRemove && (
+            <button
+              className="text-button danger"
+              onClick={() => setConfirmRemove(true)}
+            >
+              <Trash2 size={15} />
+              Remove from calendar
+            </button>
+          )}
+        </aside>
+      </div>
+      {confirmRemove && (
+        <Modal
+          title="Remove this ride?"
+          onClose={() => setConfirmRemove(false)}
+        >
+          <p className="modal-copy">
+            {workout.name} will be removed from{' '}
+            {session ? fullDate(session.date) : 'your calendar'}. Its notes will
+            also be removed.
+          </p>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="form-actions">
+            <button
+              className="button secondary"
+              onClick={() => setConfirmRemove(false)}
+            >
+              Keep ride
+            </button>
+            <button
+              className="button destructive"
+              disabled={busy}
+              onClick={async () => {
+                try {
+                  await onRemove?.();
+                } catch (cause) {
+                  setError(
+                    cause instanceof Error
+                      ? cause.message
+                      : 'Could not remove this ride.',
+                  );
+                }
+              }}
+            >
+              {busy ? 'Removing...' : 'Remove ride'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+function ScheduleEditor({
+  state,
+  initial,
+  busy,
+  onClose,
+  onSave,
+}: {
+  state: RiderState;
+  initial: { date: string; session?: RideSession; workoutId?: string };
+  busy: boolean;
+  onClose: () => void;
+  onSave: (ride: RideSession) => Promise<void>;
+}) {
+  const [workoutId, setWorkoutId] = useState(
+    initial.session?.workoutId ?? initial.workoutId ?? 'endurance-45',
+  );
+  const [date, setDate] = useState(initial.date);
+  const [notes, setNotes] = useState(initial.session?.notes ?? '');
+  const [error, setError] = useState('');
+  const workout = workoutById(workoutId);
+  return (
+    <Modal
+      title={initial.session ? 'Edit your ride' : 'Make room for a ride'}
+      onClose={onClose}
+    >
+      <form
+        className="schedule-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const result = sessionSchema.safeParse({
+            id: initial.session?.id ?? crypto.randomUUID(),
+            workoutId,
+            date,
+            notes,
+            source: initial.session?.source ?? 'manual',
+          });
+          if (!result.success) {
+            setError(result.error.issues[0].message);
+            return;
+          }
+          const warning = capacityWarning(
+            state.profile,
+            state.sessions,
+            result.data,
+          );
+          if (warning) {
+            setError(warning);
+            return;
+          }
+          try {
+            await onSave(result.data);
+          } catch (cause) {
+            setError(
+              cause instanceof Error
+                ? cause.message
+                : 'The ride could not be saved. Try again.',
+            );
+          }
+        }}
+        noValidate
+      >
+        <label className="field">
+          Workout
+          <select
+            aria-label="Workout"
+            value={workoutId}
+            onChange={(event) => setWorkoutId(event.target.value)}
+          >
+            {WORKOUTS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · {formatMinutes(duration(item))} · {item.category}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="editor-workout">
+          <Category workout={workout} />
+          <WorkoutChart workout={workout} compact />
+        </div>
+        <label className="field">
+          Ride date
+          <input
+            type="date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            required
+          />
+        </label>
+        <label className="field">
+          Notes <span className="optional">Optional</span>
+          <textarea
+            value={notes}
+            maxLength={1000}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="A favorite route, a reminder, a café stop..."
+            rows={3}
+          />
+        </label>
+        <p className="inline-note">
+          Rides stay within the daily availability and weekly limit in your
+          profile.
+        </p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="form-actions">
+          <button type="button" className="button secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button primary" disabled={busy}>
+            {busy
+              ? 'Saving...'
+              : initial.session
+                ? 'Save ride'
+                : 'Add to calendar'}
+            <Check size={16} />
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

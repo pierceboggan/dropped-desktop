@@ -1,0 +1,518 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-04T16:34:13.370Z",
+  "title": "Design System: Dropped",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Working paper",
+        "tonalRamp": [
+          "oklch(15% 0.0029 264.5)",
+          "oklch(27% 0.0029 264.5)",
+          "oklch(38% 0.0029 264.5)",
+          "oklch(50% 0.0029 264.5)",
+          "oklch(61% 0.0029 264.5)",
+          "oklch(73% 0.0029 264.5)",
+          "oklch(84% 0.0029 264.5)",
+          "oklch(95% 0.0029 264.5)"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "Task surface",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(27% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(50% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(73% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Charcoal ink",
+        "tonalRamp": [
+          "oklch(15% 0.0176 266.3)",
+          "oklch(27% 0.0176 266.3)",
+          "oklch(38% 0.0176 266.3)",
+          "oklch(50% 0.0176 266.3)",
+          "oklch(61% 0.0176 266.3)",
+          "oklch(73% 0.0176 266.3)",
+          "oklch(84% 0.0176 266.3)",
+          "oklch(95% 0.0176 266.3)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Secondary ink",
+        "tonalRamp": [
+          "oklch(15% 0.0229 260.1)",
+          "oklch(27% 0.0229 260.1)",
+          "oklch(38% 0.0229 260.1)",
+          "oklch(50% 0.0229 260.1)",
+          "oklch(61% 0.0229 260.1)",
+          "oklch(73% 0.0229 260.1)",
+          "oklch(84% 0.0229 260.1)",
+          "oklch(95% 0.0229 260.1)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Quiet divider",
+        "tonalRamp": [
+          "oklch(15% 0.0110 256.7)",
+          "oklch(27% 0.0110 256.7)",
+          "oklch(38% 0.0110 256.7)",
+          "oklch(50% 0.0110 256.7)",
+          "oklch(61% 0.0110 256.7)",
+          "oklch(73% 0.0110 256.7)",
+          "oklch(84% 0.0110 256.7)",
+          "oklch(95% 0.0110 256.7)"
+        ]
+      },
+      "sidebar": {
+        "role": "neutral",
+        "displayName": "Charcoal shell",
+        "tonalRamp": [
+          "oklch(15% 0.0119 264.4)",
+          "oklch(27% 0.0119 264.4)",
+          "oklch(38% 0.0119 264.4)",
+          "oklch(50% 0.0119 264.4)",
+          "oklch(61% 0.0119 264.4)",
+          "oklch(73% 0.0119 264.4)",
+          "oklch(84% 0.0119 264.4)",
+          "oklch(95% 0.0119 264.4)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Action blue",
+        "tonalRamp": [
+          "oklch(15% 0.1566 262.6)",
+          "oklch(27% 0.1566 262.6)",
+          "oklch(38% 0.1566 262.6)",
+          "oklch(50% 0.1566 262.6)",
+          "oklch(61% 0.1566 262.6)",
+          "oklch(73% 0.1566 262.6)",
+          "oklch(84% 0.1566 262.6)",
+          "oklch(95% 0.1566 262.6)"
+        ]
+      },
+      "brand": {
+        "role": "primary",
+        "displayName": "Brand blue",
+        "tonalRamp": [
+          "oklch(15% 0.0877 264.5)",
+          "oklch(27% 0.0877 264.5)",
+          "oklch(38% 0.0877 264.5)",
+          "oklch(50% 0.0877 264.5)",
+          "oklch(61% 0.0877 264.5)",
+          "oklch(73% 0.0877 264.5)",
+          "oklch(84% 0.0877 264.5)",
+          "oklch(95% 0.0877 264.5)"
+        ]
+      },
+      "endurance": {
+        "role": "secondary",
+        "displayName": "Endurance blue",
+        "tonalRamp": [
+          "oklch(15% 0.0770 261.5)",
+          "oklch(27% 0.0770 261.5)",
+          "oklch(38% 0.0770 261.5)",
+          "oklch(50% 0.0770 261.5)",
+          "oklch(61% 0.0770 261.5)",
+          "oklch(73% 0.0770 261.5)",
+          "oklch(84% 0.0770 261.5)",
+          "oklch(95% 0.0770 261.5)"
+        ]
+      },
+      "tempo": {
+        "role": "secondary",
+        "displayName": "Tempo amber",
+        "tonalRamp": [
+          "oklch(15% 0.1068 66.6)",
+          "oklch(27% 0.1068 66.6)",
+          "oklch(38% 0.1068 66.6)",
+          "oklch(50% 0.1068 66.6)",
+          "oklch(61% 0.1068 66.6)",
+          "oklch(73% 0.1068 66.6)",
+          "oklch(84% 0.1068 66.6)",
+          "oklch(95% 0.1068 66.6)"
+        ]
+      },
+      "recovery": {
+        "role": "secondary",
+        "displayName": "Recovery slate",
+        "tonalRamp": [
+          "oklch(15% 0.0361 258.4)",
+          "oklch(27% 0.0361 258.4)",
+          "oklch(38% 0.0361 258.4)",
+          "oklch(50% 0.0361 258.4)",
+          "oklch(61% 0.0361 258.4)",
+          "oklch(73% 0.0361 258.4)",
+          "oklch(84% 0.0361 258.4)",
+          "oklch(95% 0.0361 258.4)"
+        ]
+      },
+      "muted-contrast": {
+        "role": "neutral",
+        "displayName": "Secondary ink alias",
+        "tonalRamp": [
+          "oklch(15% 0.0229 260.1)",
+          "oklch(27% 0.0229 260.1)",
+          "oklch(38% 0.0229 260.1)",
+          "oklch(50% 0.0229 260.1)",
+          "oklch(61% 0.0229 260.1)",
+          "oklch(73% 0.0229 260.1)",
+          "oklch(84% 0.0229 260.1)",
+          "oklch(95% 0.0229 260.1)"
+        ]
+      },
+      "chart-endurance": {
+        "role": "secondary",
+        "displayName": "Endurance chart fill",
+        "tonalRamp": [
+          "oklch(15% 0.0770 261.5)",
+          "oklch(27% 0.0770 261.5)",
+          "oklch(38% 0.0770 261.5)",
+          "oklch(50% 0.0770 261.5)",
+          "oklch(61% 0.0770 261.5)",
+          "oklch(73% 0.0770 261.5)",
+          "oklch(84% 0.0770 261.5)",
+          "oklch(95% 0.0770 261.5)"
+        ]
+      },
+      "chart-tempo": {
+        "role": "secondary",
+        "displayName": "Tempo chart fill",
+        "tonalRamp": [
+          "oklch(15% 0.1068 66.6)",
+          "oklch(27% 0.1068 66.6)",
+          "oklch(38% 0.1068 66.6)",
+          "oklch(50% 0.1068 66.6)",
+          "oklch(61% 0.1068 66.6)",
+          "oklch(73% 0.1068 66.6)",
+          "oklch(84% 0.1068 66.6)",
+          "oklch(95% 0.1068 66.6)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Action blue hover",
+        "tonalRamp": [
+          "oklch(15% 0.1381 262.3)",
+          "oklch(27% 0.1381 262.3)",
+          "oklch(38% 0.1381 262.3)",
+          "oklch(50% 0.1381 262.3)",
+          "oklch(61% 0.1381 262.3)",
+          "oklch(73% 0.1381 262.3)",
+          "oklch(84% 0.1381 262.3)",
+          "oklch(95% 0.1381 262.3)"
+        ]
+      },
+      "secondary-hover": {
+        "role": "neutral",
+        "displayName": "Secondary hover surface",
+        "tonalRamp": [
+          "oklch(15% 0.0121 259.8)",
+          "oklch(27% 0.0121 259.8)",
+          "oklch(38% 0.0121 259.8)",
+          "oklch(50% 0.0121 259.8)",
+          "oklch(61% 0.0121 259.8)",
+          "oklch(73% 0.0121 259.8)",
+          "oklch(84% 0.0121 259.8)",
+          "oklch(95% 0.0121 259.8)"
+        ]
+      },
+      "destructive": {
+        "role": "secondary",
+        "displayName": "Removal red",
+        "tonalRamp": [
+          "oklch(15% 0.1182 28.9)",
+          "oklch(27% 0.1182 28.9)",
+          "oklch(38% 0.1182 28.9)",
+          "oklch(50% 0.1182 28.9)",
+          "oklch(61% 0.1182 28.9)",
+          "oklch(73% 0.1182 28.9)",
+          "oklch(84% 0.1182 28.9)",
+          "oklch(95% 0.1182 28.9)"
+        ]
+      },
+      "destructive-hover": {
+        "role": "secondary",
+        "displayName": "Removal hover",
+        "tonalRamp": [
+          "oklch(15% 0.1009 28.6)",
+          "oklch(27% 0.1009 28.6)",
+          "oklch(38% 0.1009 28.6)",
+          "oklch(50% 0.1009 28.6)",
+          "oklch(61% 0.1009 28.6)",
+          "oklch(73% 0.1009 28.6)",
+          "oklch(84% 0.1009 28.6)",
+          "oklch(95% 0.1009 28.6)"
+        ]
+      },
+      "navigation-active": {
+        "role": "primary",
+        "displayName": "Selected navigation",
+        "tonalRamp": [
+          "oklch(15% 0.0386 262.9)",
+          "oklch(27% 0.0386 262.9)",
+          "oklch(38% 0.0386 262.9)",
+          "oklch(50% 0.0386 262.9)",
+          "oklch(61% 0.0386 262.9)",
+          "oklch(73% 0.0386 262.9)",
+          "oklch(84% 0.0386 262.9)",
+          "oklch(95% 0.0386 262.9)"
+        ]
+      },
+      "navigation-ink": {
+        "role": "primary",
+        "displayName": "Selected navigation ink",
+        "tonalRamp": [
+          "oklch(15% 0.0936 261.9)",
+          "oklch(27% 0.0936 261.9)",
+          "oklch(38% 0.0936 261.9)",
+          "oklch(50% 0.0936 261.9)",
+          "oklch(61% 0.0936 261.9)",
+          "oklch(73% 0.0936 261.9)",
+          "oklch(84% 0.0936 261.9)",
+          "oklch(95% 0.0936 261.9)"
+        ]
+      },
+      "endurance-surface": {
+        "role": "secondary",
+        "displayName": "Endurance tile surface",
+        "tonalRamp": [
+          "oklch(15% 0.0091 258.3)",
+          "oklch(27% 0.0091 258.3)",
+          "oklch(38% 0.0091 258.3)",
+          "oklch(50% 0.0091 258.3)",
+          "oklch(61% 0.0091 258.3)",
+          "oklch(73% 0.0091 258.3)",
+          "oklch(84% 0.0091 258.3)",
+          "oklch(95% 0.0091 258.3)"
+        ]
+      },
+      "tempo-surface": {
+        "role": "secondary",
+        "displayName": "Tempo tile surface",
+        "tonalRamp": [
+          "oklch(15% 0.0249 81.1)",
+          "oklch(27% 0.0249 81.1)",
+          "oklch(38% 0.0249 81.1)",
+          "oklch(50% 0.0249 81.1)",
+          "oklch(61% 0.0249 81.1)",
+          "oklch(73% 0.0249 81.1)",
+          "oklch(84% 0.0249 81.1)",
+          "oklch(95% 0.0249 81.1)"
+        ]
+      },
+      "recovery-surface": {
+        "role": "secondary",
+        "displayName": "Recovery tile surface",
+        "tonalRamp": [
+          "oklch(15% 0.0046 258.3)",
+          "oklch(27% 0.0046 258.3)",
+          "oklch(38% 0.0046 258.3)",
+          "oklch(50% 0.0046 258.3)",
+          "oklch(61% 0.0046 258.3)",
+          "oklch(73% 0.0046 258.3)",
+          "oklch(84% 0.0046 258.3)",
+          "oklch(95% 0.0046 258.3)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "brand": {
+        "displayName": "Wordmark",
+        "purpose": "Base dropped wordmark; onboarding and narrow rail sizes differ."
+      },
+      "headline": {
+        "displayName": "Page heading",
+        "purpose": "Base h1; detail and onboarding have contextual overrides."
+      },
+      "title": {
+        "displayName": "Section heading",
+        "purpose": "Base h2; individual sections use smaller or larger sizes."
+      },
+      "subtitle": {
+        "displayName": "Subsection heading",
+        "purpose": "Base h3."
+      },
+      "body": {
+        "displayName": "Explanatory body",
+        "purpose": "Common 13px paragraphs, not a global body-size declaration."
+      },
+      "button": {
+        "displayName": "Button label",
+        "purpose": "Standard filled and outlined action buttons."
+      }
+    },
+    "shadows": [
+      {
+        "name": "library-hover",
+        "value": "0 5px 16px #24283108",
+        "purpose": "Library-card hover only."
+      },
+      {
+        "name": "dialog",
+        "value": "0 20px 70px #161b2540",
+        "purpose": "Modal overlay."
+      },
+      {
+        "name": "save-message",
+        "value": "0 6px 25px #161b2520",
+        "purpose": "Fixed save notification."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-transition",
+        "value": "background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease",
+        "purpose": "Buttons and form controls."
+      },
+      {
+        "name": "button-press",
+        "value": "translateY(1px)",
+        "purpose": "Enabled button active state; not removed by the reduced-motion rule."
+      },
+      {
+        "name": "toast-entry",
+        "value": "toast-in 180ms ease-out",
+        "purpose": "Save notification: margin-bottom -7px to 0, opacity 0.5 to 1."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none !important; transition: none !important",
+        "purpose": "Applied to all elements and pseudo-elements when prefers-reduced-motion is reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "roomy-min",
+        "value": "1500px"
+      },
+      {
+        "name": "compact-max",
+        "value": "1190px"
+      },
+      {
+        "name": "stacked-max",
+        "value": "1020px"
+      },
+      {
+        "name": "icon-rail-max",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Blue filled action. Preview styles preserve the shared focus, press, disabled, and reduced-motion behavior.",
+      "html": "<button class=\"ds-primary\">Save changes</button>",
+      "css": ".ds-primary { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 10px 16px; font: 600 13px 'DM Sans', sans-serif; border: 1px solid transparent; border-radius: 7px; white-space: nowrap; background: var(--accent, #315fbd); color: var(--white, #ffffff); cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; } .ds-primary:hover { background: #264e9e; } .ds-primary:focus-visible { outline: 3px solid #5283d9; outline-offset: 3px; } .ds-primary:active:not(:disabled) { transform: translateY(1px); } .ds-primary:disabled { opacity: .55; cursor: wait; } @media (prefers-reduced-motion: reduce) { .ds-primary { transition: none !important; } }"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "White outlined companion action.",
+      "html": "<button class=\"ds-secondary\">Keep my calendar</button>",
+      "css": ".ds-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 10px 16px; font: 600 13px 'DM Sans', sans-serif; border: 1px solid #dce1e8; border-radius: 7px; white-space: nowrap; background: var(--white, #ffffff); color: var(--ink, #242831); cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; } .ds-secondary:hover { background: #e5eaf2; border-color: #5e7db4; } .ds-secondary:focus-visible { outline: 3px solid #5283d9; outline-offset: 3px; } .ds-secondary:active:not(:disabled) { transform: translateY(1px); } .ds-secondary:disabled { opacity: .55; cursor: wait; } @media (prefers-reduced-motion: reduce) { .ds-secondary { transition: none !important; } }"
+    },
+    {
+      "name": "Destructive button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Red filled removal action; not a general tempo or warning treatment.",
+      "html": "<button class=\"ds-destructive\">Remove ride</button>",
+      "css": ".ds-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 10px 16px; font: 600 13px 'DM Sans', sans-serif; border: 1px solid transparent; border-radius: 7px; white-space: nowrap; background: #953f35; color: var(--white, #ffffff); cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; } .ds-destructive:hover { background: #7b342c; } .ds-destructive:focus-visible { outline: 3px solid #5283d9; outline-offset: 3px; } .ds-destructive:active:not(:disabled) { transform: translateY(1px); } .ds-destructive:disabled { opacity: .55; cursor: wait; } @media (prefers-reduced-motion: reduce) { .ds-destructive { transition: none !important; } }"
+    },
+    {
+      "name": "Icon button",
+      "kind": "button",
+      "refersTo": "button-icon",
+      "description": "Compact transparent close control with an accessible name.",
+      "html": "<button class=\"ds-icon\" aria-label=\"Close dialog\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg></button>",
+      "css": ".ds-icon { display: inline-flex; align-items: center; justify-content: center; padding: 8px; border: 0; border-radius: 5px; background: transparent; color: var(--ink, #242831); cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; } .ds-icon:hover { background: #e5eaf2; } .ds-icon:focus-visible { outline: 3px solid #5283d9; outline-offset: 3px; } .ds-icon:active:not(:disabled) { transform: translateY(1px); } .ds-icon:disabled { opacity: .55; cursor: wait; } @media (prefers-reduced-motion: reduce) { .ds-icon { transition: none !important; } }"
+    },
+    {
+      "name": "Text button",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Low-emphasis action; underline appears on hover.",
+      "html": "<button class=\"ds-text\">View workout</button>",
+      "css": ".ds-text { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: transparent; color: var(--ink, #242831); border: 0; font: 600 12px 'DM Sans', sans-serif; padding: 7px 0; cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; } .ds-text:hover { text-decoration: underline; text-underline-offset: 4px; } .ds-text:focus-visible { outline: 3px solid #5283d9; outline-offset: 3px; } .ds-text:active:not(:disabled) { transform: translateY(1px); } .ds-text:disabled { opacity: .55; cursor: wait; } @media (prefers-reduced-motion: reduce) { .ds-text { transition: none !important; } }"
+    },
+    {
+      "name": "Text field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Base form field with the shared contrast-safe placeholder color.",
+      "html": "<input class=\"ds-input\" aria-label=\"First name\" placeholder=\"First name\" />",
+      "css": ".ds-input { font: 400 13px 'DM Sans', sans-serif; border: 1px solid #828d9e; border-radius: 7px; background: var(--white, #ffffff); color: var(--ink, #242831); padding: 12px 13px; width: 100%; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; } .ds-input::placeholder { color: #5d6572; } .ds-input:focus-visible { outline: 3px solid #5283d9; outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-input { transition: none !important; } }"
+    },
+    {
+      "name": "Sidebar navigation",
+      "kind": "nav",
+      "refersTo": "navigation-active",
+      "description": "Charcoal-rail sample showing selected and resting navigation. Labels remain in the DOM when the narrow rail hides visible text.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Main navigation\"><button class=\"ds-nav-item ds-nav-active\" aria-current=\"page\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 2v4m8-4v4M3 10h18\"/><rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01\"/></svg>Calendar<span class=\"ds-nav-shortcut\">⌘1</span></button><button class=\"ds-nav-item\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 7v14m-9-3h6a3 3 0 0 1 3 3 3 3 0 0 1 3-3h6V3h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3H3z\"/></svg>Workout library<span class=\"ds-nav-shortcut\">⌘2</span></button></nav>",
+      "css": ".ds-nav { display: grid; gap: 5px; padding: 18px; background: var(--sidebar, #24272d); } .ds-nav-item { border: 0; background: transparent; display: flex; gap: 11px; align-items: center; color: #e3e7ed; text-align: left; padding: 13px 11px; border-radius: 7px; font: 500 12px 'DM Sans', sans-serif; cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; } .ds-nav-item svg { flex-shrink: 0; } .ds-nav-item:hover { background: #30353d; } .ds-nav-item.ds-nav-active { background: #d7e5ff; color: #243f72; font-weight: 700; } .ds-nav-shortcut { margin-left: auto; font-size: 10px; opacity: 1; } .ds-nav-item:focus-visible { outline: 3px solid #5283d9; outline-offset: 3px; } .ds-nav-item:active:not(:disabled) { transform: translateY(1px); } .ds-nav-item:disabled { opacity: .55; cursor: wait; } @media (prefers-reduced-motion: reduce) { .ds-nav-item { transition: none !important; } }"
+    },
+    {
+      "name": "Workout category",
+      "kind": "chip",
+      "refersTo": "category-endurance",
+      "description": "Non-interactive category label with a colored dot. It has no invented hover or focus state.",
+      "html": "<span class=\"ds-category\"><span class=\"ds-category-dot\"></span>endurance</span>",
+      "css": ".ds-category { font: 400 10px 'DM Sans', sans-serif; text-transform: capitalize; display: inline-flex; align-items: center; gap: 6px; color: #3f5578; } .ds-category-dot { width: 6px; height: 6px; border-radius: 50%; background: #657fad; }"
+    },
+    {
+      "name": "Library card",
+      "kind": "card",
+      "refersTo": "library-card",
+      "description": "Real 60-minute Open road workout; chart includes five-minute warm-up and cool-down. Hover adds the small library shadow.",
+      "html": "<button class=\"ds-card\"><span class=\"ds-card-top\"><span class=\"ds-card-category\"><span class=\"ds-card-dot\"></span>endurance</span><span>1h</span></span><h2 class=\"ds-card-title\">Open road</h2><svg class=\"ds-card-chart\" viewBox=\"0 0 240 160\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Open road: 60 minutes. Ease in, 5 minutes at 45% FTP; Steady endurance, 50 minutes at 65% FTP; Cool down, 5 minutes at 40% FTP\"><rect x=\"1\" y=\"92\" width=\"18\" height=\"63\" rx=\"2\" fill=\"#738196\"/><rect x=\"21\" y=\"64\" width=\"198\" height=\"91\" rx=\"2\" fill=\"#657fad\"/><rect x=\"221\" y=\"99\" width=\"18\" height=\"56\" rx=\"2\" fill=\"#738196\"/></svg><p class=\"ds-card-copy\">A steady aerobic ride with room to breathe. Keep your effort comfortable enough to hold a conversation.</p><span class=\"ds-card-footer\">Explore workout<svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 7h10v10M7 17 17 7\"/></svg></span></button>",
+      "css": ".ds-card { text-align: left; border: 1px solid #dce1e8; border-radius: 9px; padding: 22px; background: var(--white, #ffffff); color: var(--ink, #242831); display: flex; flex-direction: column; font: 400 13px 'DM Sans', sans-serif; cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; } .ds-card:hover { border-color: #5e7db4; box-shadow: 0 5px 16px #24283108; } .ds-card-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #5d6572; } .ds-card-category { font-size: 10px; text-transform: capitalize; display: inline-flex; align-items: center; gap: 6px; color: #3f5578; } .ds-card-dot { width: 6px; height: 6px; border-radius: 50%; background: #657fad; } .ds-card-title { margin: 18px 0 4px; font: 700 19px Manrope, sans-serif; letter-spacing: -.4px; } .ds-card-chart { display: block; width: 100%; height: 75px; overflow: visible; margin: 25px 0 17px; } .ds-card-copy { margin: 0; font-size: 11px; color: #5d6572; line-height: 1.7; flex: 1; } .ds-card-footer { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; margin-top: 21px; padding-top: 13px; border-top: 1px solid #dce1e8; } .ds-card:focus-visible { outline: 3px solid #5283d9; outline-offset: 3px; } .ds-card:active:not(:disabled) { transform: translateY(1px); } .ds-card:disabled { opacity: .55; cursor: wait; } @media (prefers-reduced-motion: reduce) { .ds-card { transition: none !important; } }"
+    },
+    {
+      "name": "Calendar workout tile",
+      "kind": "card",
+      "refersTo": "workout-tile",
+      "description": "Compact Open road tile, marked as Starter plan rather than a completed ride.",
+      "html": "<button class=\"ds-tile\"><span class=\"ds-tile-top\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"18.5\" cy=\"17.5\" r=\"3.5\"/><circle cx=\"5.5\" cy=\"17.5\" r=\"3.5\"/><circle cx=\"15\" cy=\"5\" r=\"1\"/><path d=\"M12 17.5V14l-3-3 4-3 2 3h2\"/></svg><span>1h</span></span><strong class=\"ds-tile-name\">Open road</strong><span class=\"ds-tile-category\">endurance</span><svg class=\"ds-tile-chart\" viewBox=\"0 0 240 160\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Open road: 60 minutes. Ease in, 5 minutes at 45% FTP; Steady endurance, 50 minutes at 65% FTP; Cool down, 5 minutes at 40% FTP\"><rect x=\"1\" y=\"92\" width=\"18\" height=\"63\" rx=\"2\" fill=\"#738196\"/><rect x=\"21\" y=\"64\" width=\"198\" height=\"91\" rx=\"2\" fill=\"#657fad\"/><rect x=\"221\" y=\"99\" width=\"18\" height=\"56\" rx=\"2\" fill=\"#738196\"/></svg><span class=\"ds-tile-bottom\">Starter plan<svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 7h10v10M7 17 17 7\"/></svg></span></button>",
+      "css": ".ds-tile { text-align: left; width: 100%; padding: 12px 10px 9px; border: 1px solid #dce1e8; border-radius: 6px; background: #eef2f8; color: #3f5578; font-family: 'DM Sans', sans-serif; cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; } .ds-tile:hover { border-color: #5e7db4; background: #e5eaf2; } .ds-tile-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 10px; font-weight: 500; } .ds-tile-name { display: block; font-size: 12px; font-weight: 700; line-height: 1.35; min-height: 33px; margin-top: 15px; } .ds-tile-category { display: block; font-size: 9px; margin-top: 3px; text-transform: capitalize; } .ds-tile-chart { display: block; width: 100%; height: 48px; overflow: visible; margin: 13px 0 9px; } .ds-tile-bottom { display: flex; justify-content: space-between; align-items: center; gap: 3px; font-size: 9px; padding-top: 8px; border-top: 1px solid #dce1e8; } .ds-tile:focus-visible { outline: 3px solid #5283d9; outline-offset: 3px; } .ds-tile:active:not(:disabled) { transform: translateY(1px); } .ds-tile:disabled { opacity: .55; cursor: wait; } @media (prefers-reduced-motion: reduce) { .ds-tile { transition: none !important; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Room to ride",
+    "overview": "A restrained, task-first cycling workspace: a forest sidebar anchors a light neutral working canvas. Compact information, quiet separators, and readable workout structure support weekly planning rather than performance spectacle.\n\nManrope headings and DM Sans body text pair with subdued endurance green and tempo amber. Brand expression lives in the slanted three-bar mark, lime period, and onboarding road illustration; working screens stay practical.",
+    "keyCharacteristics": [
+      "Forest navigation, pale working canvas, white task surfaces.",
+      "Compact type and explicit workout labels.",
+      "Flat containers with restrained state feedback."
+    ],
+    "rules": [],
+    "dos": [
+      "**Do** preserve the forest shell, light canvas, and locally bundled font pairing.",
+      "**Do** retain text labels and effort cues alongside intensity colors.",
+      "**Do** check the final CSS cascade for every muted label, including contrast overrides.",
+      "**Do** preserve keyboard focus, native dialog behavior, and calendar scrolling when resizing."
+    ],
+    "donts": [
+      "**Don't** present planned workouts as completed rides or measured outcomes.",
+      "**Don't** silently equate chart fills with legend colors; they currently differ.",
+      "**Don't** turn synthesized sidecar ramps into new production tokens.",
+      "**Don't** infer a universal spacing scale, dark theme, or raised-card system from this implementation."
+    ]
+  }
+}
