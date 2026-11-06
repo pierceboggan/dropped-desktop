@@ -28,6 +28,16 @@ Domain tests additionally enumerate all 127 nonempty availability patterns at fi
 
 Expanded-library E2E cases exercise every category and count, combined duration and purpose searches, an empty result and reset, and retained filters after details. They compare every card duration with its validated recipe. A 900x650 case checks that the zone controls remain reachable without document overflow. An offline case loads all original saved IDs, schedules VO2 work, edits it to Threshold, verifies disk persistence across restart, and checks above-FTP chart bounds, percentage targets, effort cues and watt targets with optional FTP. Named screenshots use only synthetic rider data.
 
+## Plan builder coverage
+
+`src/planning.test.ts` checks sparse and dense availability across experience levels, recent workloads and 0.5-15-hour ceilings. It verifies exact per-day/per-week limits, gradual volume ceilings, recovery weeks, intensity suitability, date/event conflicts, year/DST boundaries and demanding-day spacing across block boundaries. Application cases retain existing rides and notes, count saved snapshot prescriptions, reject stale or modified previews and prevent duplicate application or calendar overflow. Existing starter/library tests continue to run unchanged.
+
+`npx playwright test e2e/planning.spec.ts` exercises the real `PlanBuilder` component in a hidden, isolated Electron fixture served by Vite on loopback. It covers create/preview/confirmation/apply, local persistence across a renderer reload, protected manual rides, calendar changes while previewing, failed saves and retry, keyboard controls, a 900x650 layout and axe scans. It writes named screenshots to the private `DROPPED_EVIDENCE_DIR` when configured. The fixture has its own synthetic data directory, storage key and test controls; it never opens the live application data.
+
+`npx playwright test e2e/planning-production.spec.ts` exercises **Build a plan** in the production Electron app and writes through its preload/IPC bridge. It verifies preview confirmation, append-only application, a full process restart retaining v2 plan metadata and personal prescriptions, failed disk writes with a single retry, and preservation of unrelated rider collections. Calendar cases use block availability that differs from saved profile preferences, reject daily/weekly overload and protect recovery weeks. A second overlapping plan cannot weaken an existing block's limits. Production preview and calendar surfaces receive axe scans; screenshots stay in the private evidence directory.
+
+The canonical v2 unit cases count personal snapshots after their original library entry is deleted, reject missing/mismatched snapshots and detect snapshot-only changes after preview. Interval intensity determines demanding-day spacing even when a personal category label is misleading. These checks cover app behavior; clinical safety and individualized training effectiveness remain outside their scope.
+
 ## Player component coverage
 
 `src/player/` owns execution and its controlled UI. Its clock counts elapsed `performance.now()` time while running. Delayed observations up to five seconds cross interval boundaries at their exact elapsed positions. Longer gaps, a backwards monotonic clock, or a wall/monotonic delta difference over two seconds pause at the last observation and credit none of the gap. This conservative policy covers platforms where the monotonic clock stops during sleep. Timely observations continue across app-page navigation. Paused and skipped time never counts as completed work.
@@ -39,14 +49,6 @@ Unit tests cover interval boundaries, pause/resume, skip/finish/cancel, optional
 `e2e/player-production.spec.ts` launches the production App and uses its real rider-state and ride-journal IPC. It verifies stable scheduled snapshots, navigation while timing continues, pause exclusion, skipped and aborted results, explicit paused recovery across process restart, and a real journal-write failure followed by retry. Selected synthetic trainer/HR readings expire in the UI; the telemetry scenario checks zero trainer writes and axe at both supported desktop sizes. Private screenshots carry **SIMULATED MEASUREMENTS**.
 
 The App owns one device controller and keeps trainer control mounted across routes. Every page-navigation path disengages ERG before changing the page; prepare and enable require separate actions. The synthetic ERG suite exercises the real adapter and player binding. Real sleep/wake on each OS, physical sensor timing, resistance behavior, and screen-reader announcements require manual review.
-
-## Plan builder coverage
-
-`src/planning.test.ts` checks sparse and dense availability across experience levels, recent workloads and 0.5-15-hour ceilings. It verifies exact per-day/per-week limits, gradual volume ceilings, recovery weeks, intensity suitability, date/event conflicts, year/DST boundaries and demanding-day spacing across block boundaries. Application cases retain existing rides and notes, count saved snapshot prescriptions, reject stale or modified previews and prevent duplicate application or calendar overflow. Existing starter/library tests continue to run unchanged.
-
-`npx playwright test e2e/planning.spec.ts` exercises the real `PlanBuilder` component in a hidden, isolated Electron fixture served by Vite on loopback. It covers create/preview/confirmation/apply, local persistence across a renderer reload, protected manual rides, calendar changes while previewing, failed saves and retry, keyboard controls, a 900x650 layout and axe scans. It writes named screenshots to the private `DROPPED_EVIDENCE_DIR` when configured. The fixture has its own synthetic data directory, storage key and test controls; it never opens the live application data.
-
-This scoped fixture verifies the component and its append API. Production navigation, v2 disk persistence of `trainingPlans`, and personal-workout IDs depend on the coordinated player/storage integration and require their production Electron checks. The snapshot resolver prerequisite is included here; the existing v1 schema continues to reject personal IDs until that migration lands. The fixture does not establish clinical safety or individualized training effectiveness.
 
 ## Commands
 
