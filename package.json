@@ -27,6 +27,7 @@
   "dependencies": {
     "@fontsource/dm-sans": "^5.2.8",
     "@fontsource/manrope": "^5.2.8",
+    "@xmldom/xmldom": "^0.9.12",
     "fit-file-parser": "6.2.5",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",

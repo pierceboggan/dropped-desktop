@@ -60,6 +60,8 @@ export const workoutSnapshotSchema = z
   .object(workoutShape)
   .refine(boundedTotal, totalMessage);
 export type WorkoutSnapshot = z.infer<typeof workoutSnapshotSchema>;
+export type IntervalRole =
+  'preparation' | 'work' | 'recovery' | 'cooldown' | 'unknown';
 export const personalWorkoutSchema = z
   .object({
     ...workoutShape,
@@ -71,8 +73,18 @@ export const personalWorkoutSchema = z
       }),
       z.object({ kind: z.literal('zwo') }),
     ]),
+    shorteningRoles: z
+      .array(z.enum(['preparation', 'work', 'recovery', 'cooldown', 'unknown']))
+      .max(WORKOUT_LIMITS.blocks)
+      .optional(),
   })
-  .refine(boundedTotal, totalMessage);
+  .refine(boundedTotal, totalMessage)
+  .refine(
+    (workout) =>
+      !workout.shorteningRoles ||
+      workout.shorteningRoles.length === workout.blocks.length,
+    'Interval roles must match the prescription.',
+  );
 export type PersonalWorkout = z.infer<typeof personalWorkoutSchema>;
 export const personalWorkoutsSchema = z
   .array(personalWorkoutSchema)
@@ -122,12 +134,41 @@ export function resolveSessionWorkout(session: {
 }
 
 export function duplicateWorkout(workout: Workout): PersonalWorkout {
+  const personal = personalWorkoutSchema.safeParse(workout);
+  const builtin = WORKOUTS.find((item) => item.id === workout.id);
+  const matchesBuiltin =
+    builtin &&
+    JSON.stringify(builtin.blocks) === JSON.stringify(workout.blocks);
+  const roles: IntervalRole[] | undefined = personal.success
+    ? personal.data.shorteningRoles
+    : matchesBuiltin
+      ? builtin.blocks.map((block, index) => {
+          if (index === builtin.blocks.length - 1) return 'cooldown';
+          if (
+            index === 0 ||
+            ['Warm up', 'Build gently', 'Prepare', 'Ease in'].includes(
+              block.label,
+            )
+          )
+            return 'preparation';
+          if (
+            block.intensity <
+              WORKOUT_CATEGORIES[builtin.category].minIntensity ||
+            /recover|reset|valley|drift|light feet|gentle return/i.test(
+              block.label,
+            )
+          )
+            return 'recovery';
+          return 'work';
+        })
+      : undefined;
   return personalWorkoutSchema.parse({
     ...workout,
     id: `personal-${crypto.randomUUID()}`,
     name: `${workout.name.slice(0, 73)} (copy)`,
     revision: 1,
     origin: { kind: 'duplicate', sourceWorkoutId: workout.id },
+    shorteningRoles: roles,
   });
 }
 
@@ -207,30 +248,35 @@ export function proposeShortening(
       'Choose a whole-minute duration shorter than this workout, with at least 5 minutes.',
     );
 
-  const category = workoutCategory(workout);
-  const { minIntensity, maxIntensity } = WORKOUT_CATEGORIES[category];
-  const main = workout.blocks
-    .map((block, index) => ({ ...block, index }))
-    .filter(
-      (block) =>
-        block.intensity >= minIntensity && block.intensity <= maxIntensity,
+  if (!workout.shorteningRoles || workout.shorteningRoles.includes('unknown'))
+    throw new Error(
+      'Automatic shortening needs known interval roles. This prescription has ambiguous preparation or recovery; edit a copy yourself.',
     );
-  // Easy recipes use first/last blocks as their explicit preparation and finish.
-  const candidates =
-    category === 'recovery'
-      ? main.filter(
-          (block) => block.index > 0 && block.index < workout.blocks.length - 1,
-        )
-      : main;
+  const roles = workout.shorteningRoles;
+  const candidates = workout.blocks
+    .map((block, index) => ({ ...block, index }))
+    .filter((block) => roles[block.index] === 'work');
+  if (!candidates.length)
+    throw new Error('This workout has no identified main work to shorten.');
+  const category = workoutCategory({ blocks: candidates });
+  const { minIntensity, maxIntensity } = WORKOUT_CATEGORIES[category];
   if (
-    !candidates.length ||
-    candidates[0].index === 0 ||
-    candidates.at(-1)!.index === workout.blocks.length - 1 ||
+    roles[0] !== 'preparation' ||
+    roles.at(-1) !== 'cooldown' ||
     workout.blocks[0].intensity > 50 ||
     workout.blocks.at(-1)!.intensity > 40
   )
     throw new Error(
       'Automatic shortening needs a clear easy start and cool-down. Keep this prescription or edit a copy yourself.',
+    );
+  if (
+    candidates.some(
+      (block) =>
+        block.intensity < minIntensity || block.intensity > maxIntensity,
+    )
+  )
+    throw new Error(
+      'This workout mixes training zones within its main work. Automatic shortening cannot preserve that pattern.',
     );
   const reductions = candidates.map((block) => ({
     ...block,
