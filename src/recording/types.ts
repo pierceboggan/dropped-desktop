@@ -1,6 +1,5 @@
-import type { Workout } from '../workouts';
-
-export type WorkoutSnapshot = Workout & { revision: number };
+import type { WorkoutSnapshot } from '../personal-workouts';
+export type { WorkoutSnapshot } from '../personal-workouts';
 export type RideHeader = {
   version: 1;
   id: string;

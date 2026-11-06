@@ -1,5 +1,20 @@
 import { z } from 'zod';
 import { STARTER_WORKOUTS, WORKOUTS, type Workout } from './workouts';
+import {
+  favoriteWorkoutIdsSchema,
+  findWorkout,
+  personalWorkoutIdSchema,
+  personalWorkoutsSchema,
+  resolveSessionWorkout,
+  workoutSnapshotSchema,
+  type PersonalWorkout,
+} from './personal-workouts';
+import { appliedPlanSchema } from './planning-schema';
+import {
+  adaptationReceiptSchema,
+  effortFeedbackSchema,
+  feedbackKey,
+} from './adaptationData';
 export {
   CATEGORY_IDS,
   WORKOUT_CATEGORIES,
@@ -67,11 +82,10 @@ export const defaultProfile: Profile = {
 };
 export const duration = (workout: Workout) =>
   workout.blocks.reduce((sum, block) => sum + block.minutes, 0);
-export const workoutById = (id: string) => {
-  const workout = WORKOUTS.find((item) => item.id === id);
-  if (!workout) throw new Error(`Unknown workout: ${id}`);
-  return workout;
-};
+export const workoutById = (
+  id: string,
+  personalWorkouts: readonly PersonalWorkout[] = [],
+) => findWorkout(id, personalWorkouts);
 export function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -96,28 +110,115 @@ export const dateSchema = z
       dateKey(parseDate(value)) === value,
     'Choose a valid date.',
   );
-export const sessionSchema = z.object({
+const legacySessionSchema = z.object({
   id: z.string().min(1),
   workoutId: z.string().refine((id) => WORKOUTS.some((item) => item.id === id)),
   date: dateSchema,
   notes: z.string().max(1000),
   source: z.enum(['starter', 'manual']),
 });
-export type RideSession = z.infer<typeof sessionSchema>;
-export const stateSchema = z
-  .object({
-    version: z.literal(1),
-    profile: profileSchema,
-    sessions: z.array(sessionSchema).max(1000),
-    planStart: dateSchema,
+export const scheduledSessionSchema = legacySessionSchema
+  .pick({ id: true, date: true, notes: true, source: true })
+  .strict();
+export const sessionSchema = legacySessionSchema
+  .extend({
+    workoutId: z
+      .string()
+      .refine(
+        (id) =>
+          WORKOUTS.some((item) => item.id === id) ||
+          personalWorkoutIdSchema.safeParse(id).success,
+        'Unknown workout ID.',
+      ),
+    workoutSnapshot: workoutSnapshotSchema.optional(),
   })
-  .refine(
-    (state) =>
-      new Set(state.sessions.map((ride) => ride.id)).size ===
-      state.sessions.length,
-    'Duplicate session IDs.',
-  );
-export type RiderState = z.infer<typeof stateSchema>;
+  .strict()
+  .superRefine((session, context) => {
+    if (
+      (personalWorkoutIdSchema.safeParse(session.workoutId).success &&
+        !session.workoutSnapshot) ||
+      (session.workoutSnapshot &&
+        session.workoutSnapshot.id !== session.workoutId)
+    )
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['workoutSnapshot'],
+        message: 'A personal ride needs its matching saved prescription.',
+      });
+  });
+export type RideSession = z.infer<typeof sessionSchema>;
+const stateFields = {
+  profile: profileSchema,
+  sessions: z.array(sessionSchema).max(1000),
+  planStart: dateSchema,
+};
+export const riderStateV2Schema = z
+  .object({
+    version: z.literal(2),
+    ...stateFields,
+    personalWorkouts: personalWorkoutsSchema,
+    favoriteWorkoutIds: favoriteWorkoutIdsSchema,
+    trainingPlans: z.array(appliedPlanSchema).max(100),
+    effortFeedback: z.array(effortFeedbackSchema).max(6000),
+    adaptationReceipts: z
+      .array(adaptationReceiptSchema(sessionSchema))
+      .max(5000),
+  })
+  .strict()
+  .superRefine((state, context) => {
+    for (const [field, ids] of [
+      ['sessions', state.sessions.map((ride) => ride.id)],
+      ['trainingPlans', state.trainingPlans.map((plan) => plan.id)],
+      ['effortFeedback', state.effortFeedback.map(feedbackKey)],
+      [
+        'adaptationReceipts',
+        state.adaptationReceipts.map((receipt) => receipt.id),
+      ],
+      [
+        'adaptationReceipts',
+        state.adaptationReceipts.map((receipt) => receipt.proposalKey),
+      ],
+    ] as const) {
+      if (new Set(ids).size !== ids.length)
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: `Duplicate ${field} identifiers.`,
+        });
+    }
+    const knownIds = new Set([
+      ...WORKOUTS.map((workout) => workout.id),
+      ...state.personalWorkouts.map((workout) => workout.id),
+    ]);
+    if (state.favoriteWorkoutIds.some((id) => !knownIds.has(id)))
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['favoriteWorkoutIds'],
+        message: 'Favorites must refer to an existing workout.',
+      });
+  });
+export const stateSchema = z.union([
+  riderStateV2Schema,
+  z
+    .object({
+      version: z.literal(1),
+      profile: profileSchema,
+      sessions: z.array(sessionSchema).max(1000),
+      planStart: dateSchema,
+    })
+    .strict()
+    .transform((legacy) => ({
+      ...legacy,
+      version: 2 as const,
+      personalWorkouts: [],
+      favoriteWorkoutIds: [],
+      trainingPlans: [],
+      effortFeedback: [],
+      adaptationReceipts: [],
+    }))
+    .pipe(riderStateV2Schema),
+]);
+export type RiderState = z.infer<typeof riderStateV2Schema>;
 export function formatMinutes(minutes: number) {
   return minutes >= 60
     ? `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`
@@ -127,7 +228,7 @@ export function weekMinutes(sessions: RideSession[], week: string) {
   return sessions
     .filter((session) => monday(session.date) === week)
     .reduce(
-      (sum, session) => sum + duration(workoutById(session.workoutId)),
+      (sum, session) => sum + duration(resolveSessionWorkout(session)),
       0,
     );
 }
@@ -140,8 +241,8 @@ export function capacityWarning(
   const daily = other
     .filter((session) => session.date === ride.date)
     .reduce(
-      (sum, session) => sum + duration(workoutById(session.workoutId)),
-      duration(workoutById(ride.workoutId)),
+      (sum, session) => sum + duration(resolveSessionWorkout(session)),
+      duration(resolveSessionWorkout(ride)),
     );
   const day = (parseDate(ride.date).getDay() + 6) % 7;
   if (daily > profile.availability[day])
@@ -204,9 +305,14 @@ export function generatePlan(
     }
   }
   return {
-    version: 1,
+    version: 2,
     profile,
     sessions: sessions.sort((a, b) => a.date.localeCompare(b.date)),
     planStart: start,
+    personalWorkouts: [],
+    favoriteWorkoutIds: [],
+    trainingPlans: [],
+    effortFeedback: [],
+    adaptationReceipts: [],
   };
 }

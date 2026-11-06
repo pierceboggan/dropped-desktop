@@ -120,7 +120,11 @@ describe('conservative shortening proposals', () => {
       expect(() => proposeShortening(workout, target)).toThrow();
     expect(() =>
       proposeShortening(
-        { ...workout, blocks: [{ label: 'Work', minutes: 40, intensity: 82 }] },
+        {
+          ...workout,
+          blocks: [{ label: 'Work', minutes: 40, intensity: 82 }],
+          shorteningRoles: ['work'],
+        },
         35,
       ),
     ).toThrow('clear easy start');
@@ -134,5 +138,60 @@ describe('conservative shortening proposals', () => {
       expect(result.blocks[0]).toEqual(workout.blocks[0]);
       expect(result.blocks.at(-1)).toEqual(workout.blocks.at(-1));
     }
+  });
+
+  it('refuses to shorten only the overs in an over-under pattern', () => {
+    const workout = duplicateWorkout(findWorkout('threshold-seesaw-society'));
+    workout.blocks = [
+      { label: 'Warm up', minutes: 12, intensity: 45 },
+      { label: 'Over', minutes: 6, intensity: 104 },
+      { label: 'Under', minutes: 6, intensity: 90 },
+      { label: 'Over', minutes: 6, intensity: 104 },
+      { label: 'Cool down', minutes: 8, intensity: 40 },
+    ];
+    workout.shorteningRoles = [
+      'preparation',
+      'work',
+      'work',
+      'work',
+      'cooldown',
+    ];
+    expect(() => proposeShortening(workout, 36)).toThrow(
+      'mixes training zones',
+    );
+  });
+
+  it('checks lower-zone work on both boundaries of a single hard interval', () => {
+    const workout = duplicateWorkout(findWorkout('tempo-45'));
+    workout.blocks = [
+      { label: 'Warm up', minutes: 5, intensity: 45 },
+      { label: 'Under', minutes: 6, intensity: 90 },
+      { label: 'Over', minutes: 6, intensity: 104 },
+      { label: 'Under', minutes: 6, intensity: 90 },
+      { label: 'Cool down', minutes: 5, intensity: 40 },
+    ];
+    workout.shorteningRoles = [
+      'preparation',
+      'work',
+      'work',
+      'work',
+      'cooldown',
+    ];
+    expect(() => proposeShortening(workout, 27)).toThrow(
+      'mixes training zones',
+    );
+  });
+
+  it('keeps roles through renaming and further duplication, refuses missing roles', () => {
+    const workout = duplicateWorkout(findWorkout('tempo-45'));
+    workout.blocks.forEach((block) => {
+      block.label = 'My label';
+    });
+    const copy = duplicateWorkout(workout);
+    const result = proposeShortening(copy, 40);
+    expect(result.workout.blocks[2].minutes).toBe(3);
+    expect(() =>
+      proposeShortening({ ...copy, shorteningRoles: undefined }, 40),
+    ).toThrow('known interval roles');
   });
 });

@@ -842,11 +842,13 @@ test('offline reload, IPC limits, sandbox and denied navigation preserve the des
       require: typeof Reflect.get(window, 'require'),
       process: typeof Reflect.get(window, 'process'),
       api: Object.keys(window.dropped ?? {}),
+      bluetoothApi: Object.keys(window.dropped?.bluetooth ?? {}),
     })),
   ).toEqual({
     require: 'undefined',
     process: 'undefined',
-    api: ['read', 'write'],
+    api: ['read', 'write', 'bluetooth'],
+    bluetoothApi: ['begin', 'choose', 'end', 'onDevices'],
   });
   expect(
     await page.evaluate(async () => {
