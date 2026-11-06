@@ -93,6 +93,10 @@ import { formatClock, playerMetric } from './player/presentation';
 import { STALE_MS } from './bluetooth/protocol';
 import type { RideSummary } from './recording/types';
 import './integration.css';
+import {
+  TrainerControl,
+  type TrainerControlHandle,
+} from './trainer/TrainerControl';
 
 type Page =
   | 'calendar'
@@ -165,6 +169,7 @@ export default function App() {
   const [error, setError] = useState('');
   const saveLock = useRef(false);
   const currentState = useRef<RiderState | null>(null);
+  const trainerControl = useRef<TrainerControlHandle>(null);
   const content = useRef<HTMLElement>(null);
 
   async function load() {
@@ -206,6 +211,7 @@ export default function App() {
       )
         return;
       event.preventDefault();
+      trainerControl.current?.disengage('Navigating away.');
       setPage(
         event.key === '1'
           ? 'calendar'
@@ -228,11 +234,16 @@ export default function App() {
     setBusy(true);
     setError('');
     try {
-      const current = currentState.current;
+      const current =
+        typeof update === 'function' ? await loadState() : currentState.current;
       if (typeof update === 'function' && !current)
         throw new Error(
-          'Your rider profile must finish loading before saving.',
+          'Your saved rider profile is unavailable. Reopen the app before saving.',
         );
+      if (typeof update === 'function') {
+        currentState.current = current;
+        setState(current);
+      }
       const next =
         typeof update === 'function' ? await update(current!) : update;
       await saveState(next);
@@ -245,6 +256,7 @@ export default function App() {
     }
   };
   function go(next: Page) {
+    trainerControl.current?.disengage('Navigating away.');
     setPage(next);
     setDetail(null);
     setEditProfile(false);
@@ -1074,6 +1086,16 @@ export default function App() {
               )}
             </>
           )}
+          <div
+            hidden={page !== 'player' || Boolean(detail)}
+            className="trainer-control-panel"
+          >
+            <TrainerControl
+              ref={trainerControl}
+              player={player.controller}
+              devices={devices.controller}
+            />
+          </div>
         </main>
       </div>
       {message && <SaveMessage>{message}</SaveMessage>}
@@ -1780,6 +1802,7 @@ function ScheduleEditor({
   const choices = [...WORKOUTS, ...state.personalWorkouts].map((item) =>
     samePrescription && item.id === workoutId ? workout : item,
   );
+  if (!choices.some((item) => item.id === workout.id)) choices.push(workout);
   return (
     <Modal
       title={initial.session ? 'Edit your ride' : 'Make room for a ride'}

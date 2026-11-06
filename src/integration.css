@@ -35,3 +35,11 @@
 .sidebar nav button {
   min-height: 42px;
 }
+.trainer-control-panel {
+  max-width: 1160px;
+  margin: 20px auto 0;
+  padding: 20px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}

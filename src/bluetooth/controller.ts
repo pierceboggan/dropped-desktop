@@ -9,6 +9,8 @@ import {
   UUID,
   type Measurement,
 } from './protocol';
+import { openFtmsPort } from './trainer-control';
+import type { FtmsPort } from '../trainer/ftms';
 
 export type DeviceRole = 'trainer' | 'heartRate';
 export type DeviceChoice = { id: string; name: string };
@@ -53,6 +55,9 @@ type Attempt = {
   device?: BluetoothDevice;
   cleanup: (() => void)[];
   abort: () => void;
+  controlLease?: object;
+  controlRetired?: boolean;
+  invalidateControl?: () => void;
 };
 const empty = (): DeviceState => ({
   status: 'disconnected',
@@ -110,6 +115,55 @@ export class DeviceController {
       this.listeners.delete(listener);
     };
   };
+  async openTrainerControl(): Promise<FtmsPort> {
+    const attempt = this.attempts.trainer;
+    const device = attempt?.device;
+    const server = device?.gatt;
+    if (
+      !attempt?.active ||
+      !device ||
+      !server?.connected ||
+      this.snapshot.trainer.status !== 'connected' ||
+      this.owners.get(device) !== attempt
+    )
+      throw new Error('Select and connect a trainer before preparing ERG.');
+    if (attempt.controlRetired)
+      throw new Error('Reconnect the trainer before preparing ERG again.');
+    if (attempt.controlLease)
+      throw new Error('This trainer already has an ERG control session.');
+    const lease = {};
+    attempt.controlLease = lease;
+    return openFtmsPort(server, {
+      id: lease,
+      isCurrent: () =>
+        attempt.active &&
+        this.attempts.trainer === attempt &&
+        this.owners.get(device) === attempt &&
+        attempt.controlLease === lease,
+      onInvalidated: (listener) => {
+        attempt.cleanup.push(listener);
+        attempt.invalidateControl = listener;
+        return () => {
+          if (attempt.invalidateControl === listener)
+            attempt.invalidateControl = undefined;
+          const index = attempt.cleanup.indexOf(listener);
+          if (index >= 0) attempt.cleanup.splice(index, 1);
+        };
+      },
+      release: () => {
+        if (attempt.controlLease === lease) attempt.controlLease = undefined;
+      },
+      retire: () => {
+        if (attempt.controlLease === lease) attempt.controlRetired = true;
+      },
+    });
+  }
+  requireTrainerReconnect() {
+    const attempt = this.attempts.trainer;
+    if (!attempt?.active) return;
+    attempt.controlRetired = true;
+    attempt.invalidateControl?.();
+  }
   start() {
     this.unsubscribe = this.bridge?.onDevices((update) => {
       if (this.scan?.requestId !== update.requestId) return;
@@ -146,7 +200,13 @@ export class DeviceController {
     if (!attempt) return;
     attempt.active = false;
     attempt.abort();
-    attempt.cleanup.splice(0).forEach((cleanup) => cleanup());
+    for (const cleanup of attempt.cleanup.splice(0)) {
+      try {
+        cleanup();
+      } catch (error) {
+        console.error('Bluetooth connection cleanup failed:', error);
+      }
+    }
     if (attempt.device && this.owners.get(attempt.device) === attempt) {
       attempt.device.gatt?.disconnect();
       this.owners.delete(attempt.device);

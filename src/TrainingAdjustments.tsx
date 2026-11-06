@@ -48,25 +48,29 @@ export default function TrainingAdjustments({
     state.trainingPlans.length === 1 ? state.trainingPlans[0].id : '',
   );
   const [history, setHistory] = useState<RideList | null>(null);
+  const [loadingEvidence, setLoadingEvidence] = useState(true);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
-    setHistory(null);
+    setLoadingEvidence(true);
     api.list().then(
       (result) => {
         if (active) {
           setHistory(result);
           setError('');
+          setLoadingEvidence(false);
         }
       },
       (cause) => {
-        if (active)
+        if (active) {
           setError(
             cause instanceof Error
               ? cause.message
               : 'Ride history could not be read.',
           );
+          setLoadingEvidence(false);
+        }
       },
     );
     return () => {
@@ -120,7 +124,7 @@ export default function TrainingAdjustments({
         <AdaptationReview
           key={planId}
           review={review}
-          busy={busy}
+          busy={busy || loadingEvidence || Boolean(error)}
           receipts={state.adaptationReceipts.filter(
             (receipt) => receipt.planId === planId,
           )}
