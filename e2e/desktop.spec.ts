@@ -787,6 +787,15 @@ test('failed disk writes keep edits visible for retry and never show a false sav
 test('offline edits and optional FTP work, with keyboard focus contained in the ride editor', async ({}, info) => {
   const seed = generatePlan({ ...syntheticProfile, ftp: null }, '2026-11-03');
   await launch(seed);
+  await app.evaluate(() => {
+    const fs = process.getBuiltinModule('fs/promises');
+    const writeFile = fs.writeFile;
+    // Keep this fixture's editor visible while the main-process save is pending.
+    fs.writeFile = async (...args: Parameters<typeof fs.writeFile>) => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await writeFile(...args);
+    };
+  });
   await page.context().setOffline(true);
   await page.locator('.workout-tile').first().click();
   await expect(page.locator('.interval-row').first()).toContainText('% FTP');
@@ -808,7 +817,10 @@ test('offline edits and optional FTP work, with keyboard focus contained in the 
       .evaluate((dialog) => dialog.contains(document.activeElement)),
   ).toBe(true);
   await page.getByRole('button', { name: 'Save ride', exact: true }).click();
-  await expect(page.getByText('<b>Keep this as a note</b>')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.ride-notes p')).toHaveText(
+    '<b>Keep this as a note</b>',
+  );
   await expect(page.locator('.ride-notes b')).toHaveCount(0);
   const statePath = path.join(dataDir, 'rider-state.json');
   const saved = JSON.parse(await readFile(statePath, 'utf8')) as RiderState;
@@ -841,7 +853,9 @@ test('offline edits and optional FTP work, with keyboard focus contained in the 
     .filter({ has: page.getByLabel(dateLabel, { exact: true }) })
     .locator('.workout-tile')
     .click();
-  await expect(page.getByText('<b>Keep this as a note</b>')).toBeVisible();
+  await expect(page.locator('.ride-notes p')).toHaveText(
+    '<b>Keep this as a note</b>',
+  );
 });
 
 test('onboarding colors keep readable text, controls and keyboard focus', async () => {

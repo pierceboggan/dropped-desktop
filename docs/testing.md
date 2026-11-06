@@ -57,6 +57,8 @@ Automation checks common contrast, semantic, and accessible-name problems. It do
 
 Computed contrast reports retain the rendered colors and each measured ratio. Text checks require at least 4.5:1; control borders, selected indicators, chart fills and focus outlines require 3:1. Hover checks run with reduced motion so they measure the final state. The offline restart case retains synthetic pre-restart state and its first-process trace to distinguish persistence failures from reopening the wrong calendar item.
 
+The offline restart case delays its fixture's main-process write by 250ms, then waits for the editor to close and the detail page's saved-note paragraph before reading disk or exiting. A Windows trace showed that the previous unscoped text locator matched the textarea while the save was still pending. A visible edit is insufficient evidence of a completed save.
+
 Minimum-height checks record every edge of the focused sidebar control against the sidebar and viewport, allowing at most one CSS pixel of scroll-offset rounding. Contrast scans and keyboard navigation run after those bounds assertions.
 
 ## Security scope
