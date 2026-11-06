@@ -1,8 +1,8 @@
 # ERG trainer control
 
-Implementation status: the protocol/controller and controls below run in simulated
-tests. Production integration awaits the reviewed Bluetooth and workout-player
-baseline. ERG is currently unavailable in the app.
+Implementation status: the production Bluetooth adapter, ERG controller and controls
+below run together against simulated GATT devices. Workout-player and App wiring
+remain pending. ERG is currently unavailable in the app.
 
 ## Protocol and hardware limits
 
@@ -18,7 +18,7 @@ The selected trainer must expose:
 | Fitness Machine Control Point `0x2AD9` | Write with response and indications                                    |
 | Fitness Machine Status `0x2ADA`        | Notifications, including control-permission loss                       |
 
-The production adapter must also verify a notifying Indoor Bike Data (`0x2AD2`)
+The production adapter also verifies a notifying Indoor Bike Data (`0x2AD2`)
 characteristic on the selected FTMS service to avoid issuing Start to another
 kind of fitness machine.
 
@@ -50,9 +50,17 @@ An application watchdog cannot run during renderer freezes, OS sleep, applicatio
 
 ## Integration boundary
 
-The Bluetooth owner retains the selected device, connection and permissions. ERG consumes a connection-scoped `FtmsPort` that supplies capability bytes, control/status subscriptions, a write method and invalidation. It never pairs or connects a second time. An adapter must verify the characteristic properties above and bind every operation to the selected connection attempt. Raw GATT stays private.
+The Bluetooth owner retains the selected device, connection and permissions. `DeviceController.openTrainerControl(): Promise<FtmsPort>` prepares one exclusive control session on the already-connected trainer. It reads capability bytes and subscribes to control/status indications within a five-second discovery deadline. Acquisition sends no control commands and never pairs or connects a second time. Raw GATT stays private.
+
+The port exposes opaque `id`, copied `feature` and `powerRange` values, `isCurrent()`, `writeControl(bytes)`, `onControl(listener)`, `onStatus(listener)`, `onInvalidated(listener)`, `retire()` and `close()`. Each subscription returns an unsubscribe function. `writeControl` accepts only validated request-control, set-power, start and reset packets with response/status listeners installed. It submits the GATT write synchronously; the ERG channel owns procedure serialization and result handling. Use `new ErgController(port)` and render `ErgControls` with that controller. Surface rejected acquisition promises to the rider.
+
+Every operation is bound to the exact selected connection attempt and its exclusive lease. Manual disconnect, source replacement, device dropout and app teardown invalidate the lease synchronously. An old port cannot write to or close its replacement. `ErgController.dispose()` disarms and attempts reset before closing its port. A normal port close removes only its control/status listeners and leaves telemetry connected; it does not itself reset resistance. Notifications remain enabled on the shared connection until disconnect, avoiding a delayed unsubscribe that could affect a successor lease.
+
+Discovery failure or any ambiguous command outcome retires control for the entire connection attempt. Closing and reopening a controller cannot bypass that requirement; reconnect is required. Reconnection creates fresh unarmed state with new consent. Capabilities and control ownership are never stored with rider data.
 
 The player feeds `ErgInput` with running/paused/ended lifecycle, execution ID, monotonic heartbeat, the current watt target and fresh readings. A skipped interval increments `skipSequence`. Safety transitions must be delivered synchronously through the player's event subscription. App navigation must call `disengage()` before changing surfaces. Disposal immediately disables targets and keeps the response listener until the reset attempt settles.
+
+A restored workout stays paused at its durable saved position. Restore must neither replay control events nor recreate a lease; require reconnection, explicit workout Resume and separate ERG consent. This final recovery binding awaits player integration.
 
 ## User-present physical verification
 

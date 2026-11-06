@@ -5,11 +5,16 @@ import {
   type ChooserUpdate,
 } from './controller';
 import { gattUuid, UUID } from './protocol';
+import { FTMS_DISCOVERY_TIMEOUT_MS } from './trainer-control';
+import { ErgController, type ErgInput } from '../trainer/controller';
+import { COMMAND_TIMEOUT_MS } from '../trainer/ftms';
 
 class Characteristic extends EventTarget {
   value?: DataView;
-  properties = { notify: true };
+  properties = { notify: true, read: true, write: true, indicate: true };
   startNotifications = vi.fn(async () => this);
+  readValue = vi.fn(async () => this.value ?? new DataView(new ArrayBuffer(0)));
+  writeValueWithResponse = vi.fn(async (_value: Uint8Array) => {});
   constructor(readonly uuid: string) {
     super();
   }
@@ -42,9 +47,405 @@ class Device extends EventTarget {
     super();
   }
 }
-const service = (id: number, characteristic: Characteristic) => ({
+const service = (id: number, ...characteristics: Characteristic[]) => ({
   uuid: gattUuid(id),
-  getCharacteristics: async () => [characteristic],
+  getCharacteristics: async () => characteristics,
+});
+
+function ftmsTrainer() {
+  const feature = new Characteristic(gattUuid(0x2acc));
+  feature.packet(2, 0x40, 0, 0, 8, 0, 0, 0);
+  const range = new Characteristic(gattUuid(0x2ad8));
+  range.packet(0, 0, 0xd0, 7, 1, 0);
+  const control = new Characteristic(gattUuid(0x2ad9));
+  const status = new Characteristic(gattUuid(0x2ada));
+  const bike = new Characteristic(gattUuid(UUID.indoorBike));
+  const device = new Device('trainer', [
+    service(UUID.fitnessMachine, feature, range, control, status, bike),
+  ]);
+  return { feature, range, control, status, bike, device };
+}
+const settle = async () => {
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+};
+async function connectedTrainer() {
+  const test = setup();
+  const trainer = ftmsTrainer();
+  const connecting = test.controller.connect('trainer');
+  await test.flush();
+  test.pick(trainer.device);
+  await connecting;
+  expect(test.controller.getSnapshot().trainer.status).toBe('connected');
+  return { ...test, ...trainer };
+}
+
+describe('selected trainer FTMS adapter', () => {
+  it('uses the existing connection, checks capabilities without writing and preserves telemetry on close', async () => {
+    const test = await connectedTrainer();
+    const port = await test.controller.openTrainerControl();
+    expect(port.isCurrent()).toBe(true);
+    expect(test.device.gatt.connect).toHaveBeenCalledOnce();
+    expect(test.bluetooth.requestDevice).toHaveBeenCalledOnce();
+    expect(test.control.writeValueWithResponse).not.toHaveBeenCalled();
+    const received = vi.fn();
+    port.onControl(received);
+    test.control.packet(0x80, 0, 1);
+    expect(received).toHaveBeenCalledOnce();
+    const exposed = port.feature;
+    exposed.setUint8(4, 0);
+    expect(port.feature.getUint8(4)).toBe(8);
+    port.close();
+    test.control.packet(0x80, 0, 1);
+    test.bike.packet(0x45, 0, 160, 0, 100, 0);
+    expect(received).toHaveBeenCalledOnce();
+    expect(test.controller.getSnapshot().trainer.power?.value).toBe(100);
+    expect(test.device.gatt.connected).toBe(true);
+    expect(test.device.gatt.disconnect).not.toHaveBeenCalled();
+    const next = await test.controller.openTrainerControl();
+    port.close();
+    port.retire();
+    expect(next.id).not.toBe(port.id);
+    expect(next.isCurrent()).toBe(true);
+    next.close();
+    const third = await test.controller.openTrainerControl();
+    third.close();
+    test.controller.stop();
+  });
+
+  it('rejects absent, unconnected and concurrent acquisitions', async () => {
+    const test = setup();
+    await expect(test.controller.openTrainerControl()).rejects.toThrow(
+      /connect/,
+    );
+    test.controller.stop();
+    const selected = await connectedTrainer();
+    const opening = selected.controller.openTrainerControl();
+    await expect(selected.controller.openTrainerControl()).rejects.toThrow(
+      /already/,
+    );
+    const port = await opening;
+    await expect(selected.controller.openTrainerControl()).rejects.toThrow(
+      /already/,
+    );
+    port.close();
+    selected.controller.stop();
+  });
+
+  it.each([
+    ['feature', 'read'],
+    ['range', 'read'],
+    ['control', 'write'],
+    ['control', 'indicate'],
+    ['status', 'notify'],
+    ['bike', 'notify'],
+  ] as const)(
+    'rejects missing %s %s capability before enabling commands',
+    async (name, property) => {
+      const test = await connectedTrainer();
+      test[name].properties[property] = false;
+      await expect(test.controller.openTrainerControl()).rejects.toThrow(
+        /ERG requires/,
+      );
+      expect(test.control.writeValueWithResponse).not.toHaveBeenCalled();
+      expect(test.device.gatt.connected).toBe(true);
+      await expect(test.controller.openTrainerControl()).rejects.toThrow(
+        /Reconnect/,
+      );
+      test.controller.stop();
+    },
+  );
+
+  it.each([
+    ['feature', [0, 0, 0, 0, 0, 0, 0, 0]],
+    ['range', [0, 0, 0xd0, 7, 0, 0]],
+    ['range', [0, 0, 0xd0, 7, 26, 0]],
+    ['range', [60, 0, 0xd0, 7, 1, 0]],
+  ] as const)(
+    'rejects unsupported features/ranges %s %j',
+    async (name, bytes) => {
+      const test = await connectedTrainer();
+      test[name].packet(...bytes);
+      await expect(test.controller.openTrainerControl()).rejects.toThrow();
+      expect(test.control.startNotifications).not.toHaveBeenCalled();
+      expect(test.control.writeValueWithResponse).not.toHaveBeenCalled();
+      test.controller.stop();
+    },
+  );
+
+  it('rejects proprietary-only telemetry trainers and other FTMS machine types', async () => {
+    const test = await connectedTrainer();
+    test.device.services[0] = service(UUID.cyclingPower, test.bike);
+    await expect(test.controller.openTrainerControl()).rejects.toThrow(
+      /no standard FTMS/,
+    );
+    test.controller.stop();
+  });
+
+  it.each(['disconnect', 'replace', 'stop', 'drop'] as const)(
+    'invalidates synchronously on %s and rejects old writes/notifications',
+    async (operation) => {
+      const test = await connectedTrainer();
+      const port = await test.controller.openTrainerControl();
+      const invalidated = vi.fn();
+      const control = vi.fn();
+      port.onInvalidated(invalidated);
+      port.onControl(control);
+      port.onStatus(() => {});
+      if (operation === 'disconnect') test.controller.disconnect('trainer');
+      if (operation === 'stop') test.controller.stop();
+      if (operation === 'drop') test.device.gatt.disconnect();
+      if (operation === 'replace') {
+        const replacing = test.controller.connect('trainer');
+        expect(port.isCurrent()).toBe(false);
+        await test.flush();
+        test.pick(test.device);
+        await replacing;
+        const next = await test.controller.openTrainerControl();
+        expect(next.isCurrent()).toBe(true);
+        port.close();
+        expect(next.isCurrent()).toBe(true);
+        next.close();
+      }
+      expect(port.isCurrent()).toBe(false);
+      expect(invalidated).toHaveBeenCalledOnce();
+      expect(() => port.writeControl(Uint8Array.of(0))).toThrow(/changed/);
+      test.control.packet(0x80, 0, 1);
+      expect(control).not.toHaveBeenCalled();
+      expect(test.control.writeValueWithResponse).not.toHaveBeenCalled();
+      test.controller.stop();
+    },
+  );
+
+  it('bounds capability discovery and ignores late completion without disabling telemetry', async () => {
+    vi.useFakeTimers();
+    const test = await connectedTrainer();
+    let finish!: (value: DataView) => void;
+    test.feature.readValue.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const failed = expect(test.controller.openTrainerControl()).rejects.toThrow(
+      /timed out/,
+    );
+    await vi.advanceTimersByTimeAsync(FTMS_DISCOVERY_TIMEOUT_MS);
+    await failed;
+    finish(test.feature.value!);
+    await settle();
+    expect(test.control.startNotifications).not.toHaveBeenCalled();
+    expect(test.device.gatt.connected).toBe(true);
+    await expect(test.controller.openTrainerControl()).rejects.toThrow(
+      /Reconnect/,
+    );
+    test.controller.stop();
+  });
+
+  it('cleans delayed notification setup without touching a reconnected successor', async () => {
+    const test = await connectedTrainer();
+    let finish!: (value: Characteristic) => void;
+    test.control.startNotifications.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const old = expect(test.controller.openTrainerControl()).rejects.toThrow(
+      /cancelled/,
+    );
+    await settle();
+    expect(test.control.startNotifications).toHaveBeenCalledOnce();
+    test.controller.disconnect('trainer');
+    await old;
+    const connecting = test.controller.connect('trainer');
+    await test.flush();
+    test.pick(test.device);
+    await connecting;
+    const current = await test.controller.openTrainerControl();
+    const listener = vi.fn();
+    current.onControl(listener);
+    finish(test.control);
+    await settle();
+    test.control.packet(0x80, 0, 1);
+    expect(listener).toHaveBeenCalledOnce();
+    expect(current.isCurrent()).toBe(true);
+    current.close();
+    test.controller.stop();
+  });
+
+  it('bounds command surface, validates watts and submits synchronously with a copied buffer', async () => {
+    const test = await connectedTrainer();
+    const port = await test.controller.openTrainerControl();
+    expect(() => port.writeControl(Uint8Array.of(0))).toThrow(/listeners/);
+    port.onControl(() => {});
+    port.onStatus(() => {});
+    for (const command of [[0x13], [0, 1], [5, 0, 0], [5, 0x59, 2], [5], []])
+      expect(() => port.writeControl(Uint8Array.from(command))).toThrow();
+    let finish!: () => void;
+    test.control.writeValueWithResponse.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const command = Uint8Array.of(5, 100, 0);
+    const pending = port.writeControl(command);
+    command[1] = 200;
+    expect(test.control.writeValueWithResponse).toHaveBeenCalledExactlyOnceWith(
+      Uint8Array.of(5, 100, 0),
+    );
+    expect(() => port.writeControl(Uint8Array.of(1))).toThrow(/pending/);
+    finish();
+    await pending;
+    port.close();
+    test.controller.stop();
+  });
+
+  it('retires unresolved command sessions across close/reopen without dropping telemetry', async () => {
+    vi.useFakeTimers();
+    const test = await connectedTrainer();
+    const port = await test.controller.openTrainerControl();
+    const erg = new ErgController(port, () => 100);
+    const input: ErgInput = {
+      lifecycle: 'running',
+      rideId: 'test',
+      skipSequence: 0,
+      targetWatts: 150,
+      at: 100,
+      cadence: { value: 80, at: 100 },
+      power: { value: 100, at: 100 },
+    };
+    erg.update(input);
+    expect(test.control.writeValueWithResponse).not.toHaveBeenCalled();
+    erg.arm(200, true);
+    await settle();
+    expect(test.control.writeValueWithResponse).toHaveBeenCalledExactlyOnceWith(
+      Uint8Array.of(0),
+    );
+    await vi.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS);
+    expect(erg.getSnapshot()).toMatchObject({
+      armed: false,
+      phase: 'fault',
+      release: 'unconfirmed',
+    });
+    erg.dispose();
+    await expect(test.controller.openTrainerControl()).rejects.toThrow(
+      /Reconnect/,
+    );
+    expect(test.device.gatt.connected).toBe(true);
+    test.controller.stop();
+  });
+
+  it('does not interrupt teardown if an invalidation subscriber throws', async () => {
+    const test = await connectedTrainer();
+    const port = await test.controller.openTrainerControl();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const listener = vi.fn();
+    port.onInvalidated(() => {
+      throw new Error('test listener');
+    });
+    port.onInvalidated(listener);
+    test.controller.disconnect('trainer');
+    expect(listener).toHaveBeenCalledOnce();
+    expect(test.device.gatt.connected).toBe(false);
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+    test.controller.stop();
+  });
+
+  it('runs real ERG lifecycle over the selected GATT adapter and retains telemetry after a clean reset', async () => {
+    const test = await connectedTrainer();
+    let now = 100;
+    test.control.writeValueWithResponse.mockImplementation(async (bytes) => {
+      test.control.packet(0x80, bytes[0], 1);
+    });
+    const erg = new ErgController(
+      await test.controller.openTrainerControl(),
+      () => now,
+    );
+    const feed = (lifecycle: ErgInput['lifecycle'] = 'running') => {
+      test.setNow(now);
+      test.bike.packet(0x45, 0, 160, 0, 100, 0);
+      const trainer = test.controller.getSnapshot().trainer;
+      erg.update({
+        lifecycle,
+        rideId: 'live-fixture',
+        skipSequence: 0,
+        targetWatts: 150,
+        at: now,
+        cadence: trainer.cadence ?? null,
+        power: trainer.power ?? null,
+      });
+    };
+    feed();
+    expect(test.control.writeValueWithResponse).not.toHaveBeenCalled();
+    erg.arm(200, true);
+    await settle();
+    expect(
+      test.control.writeValueWithResponse.mock.calls.map(([bytes]) => [
+        ...bytes,
+      ]),
+    ).toEqual([[0], [5, 50, 0], [7]]);
+    now += 1000;
+    feed();
+    await settle();
+    expect(erg.getSnapshot().acknowledgedWatts).toBe(75);
+    feed('paused');
+    expect(erg.getSnapshot().armed).toBe(false);
+    await settle();
+    expect(erg.getSnapshot().release).toBe('acknowledged');
+    feed();
+    expect(erg.getSnapshot().armed).toBe(false);
+    erg.dispose();
+    await settle();
+    const fresh = new ErgController(
+      await test.controller.openTrainerControl(),
+      () => now,
+    );
+    expect(fresh.getSnapshot().armed).toBe(false);
+    expect(test.device.gatt.connected).toBe(true);
+    expect(test.device.gatt.connect).toHaveBeenCalledOnce();
+    fresh.dispose();
+    test.controller.stop();
+  });
+
+  it('retires a failed write and rejects a late write completion after device replacement', async () => {
+    const test = await connectedTrainer();
+    const first = await test.controller.openTrainerControl();
+    first.onControl(() => {});
+    first.onStatus(() => {});
+    test.control.writeValueWithResponse.mockRejectedValueOnce(
+      new Error('GATT error'),
+    );
+    await expect(first.writeControl(Uint8Array.of(0))).rejects.toThrow(
+      'GATT error',
+    );
+    await expect(test.controller.openTrainerControl()).rejects.toThrow(
+      /Reconnect/,
+    );
+    const connecting = test.controller.connect('trainer');
+    await test.flush();
+    test.pick(test.device);
+    await connecting;
+    const second = await test.controller.openTrainerControl();
+    second.onControl(() => {});
+    second.onStatus(() => {});
+    let finish!: () => void;
+    test.control.writeValueWithResponse.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = expect(
+      second.writeControl(Uint8Array.of(0)),
+    ).rejects.toThrow(/changed/);
+    test.controller.disconnect('trainer');
+    finish();
+    await pending;
+    expect(second.isCurrent()).toBe(false);
+    test.controller.stop();
+  });
 });
 function setup() {
   let now = 0;

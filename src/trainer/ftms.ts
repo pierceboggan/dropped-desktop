@@ -14,6 +14,7 @@ export interface FtmsPort {
   onControl(listener: (value: DataView) => void): () => void;
   onStatus(listener: (value: DataView) => void): () => void;
   onInvalidated(listener: () => void): () => void;
+  retire(): void;
   close(): void;
 }
 
@@ -156,16 +157,22 @@ export class FtmsChannel {
   }
 
   invalidate(error: Error) {
-    this.failure ??= error;
+    if (this.failure) return;
+    this.failure = error;
     if (this.pending) {
       clearTimeout(this.pending.timer);
       this.pending.reject(this.failure);
       this.pending = undefined;
     }
+    this.port.retire();
   }
 
   close() {
-    this.invalidate(new Error('Trainer control channel closed.'));
+    if (this.pending)
+      this.invalidate(
+        new Error('Trainer control channel closed during a procedure.'),
+      );
+    this.failure ??= new Error('Trainer control channel closed.');
     this.unsubscribe();
   }
 

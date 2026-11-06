@@ -1,27 +1,27 @@
 import { createRoot } from 'react-dom/client';
 import { ErgControls } from '../../src/trainer/ErgControls';
 import { ErgController, type ErgInput } from '../../src/trainer/controller';
-import { SimulatedTrainer } from '../../src/trainer/test-fixtures';
+import { simulatedGatt } from './erg-gatt';
 import '../../src/styles.css';
 
-let trainer = new SimulatedTrainer();
-let controller = new ErgController(trainer);
+const trainer = simulatedGatt();
+let controller: ErgController;
 let lifecycle: ErgInput['lifecycle'] = 'running';
 let skipSequence = 0;
 let freezeSignals = false;
-let signalsAt = performance.now();
 
 function feed() {
   const at = performance.now();
-  if (!freezeSignals) signalsAt = at;
+  if (!freezeSignals) trainer.telemetry();
+  const readings = trainer.devices.getSnapshot().trainer;
   controller.update({
     lifecycle,
     rideId: 'simulated-workout',
     skipSequence,
     targetWatts: 150,
     at,
-    cadence: { value: 80, at: signalsAt },
-    power: { value: 100, at: signalsAt },
+    cadence: readings.cadence ?? null,
+    power: readings.power ?? null,
   });
 }
 const root = createRoot(document.getElementById('root')!);
@@ -38,12 +38,17 @@ function render() {
     </main>,
   );
 }
-feed();
-render();
-setInterval(feed, 250);
+async function connect() {
+  await trainer.connect();
+  controller = new ErgController(await trainer.devices.openTrainerControl());
+  feed();
+  render();
+}
 
 const fixture = {
   writes: () => trainer.writes,
+  connections: trainer.connections,
+  connected: trainer.connected,
   state: () => controller.getSnapshot(),
   pause: () => {
     lifecycle = 'paused';
@@ -65,17 +70,17 @@ const fixture = {
     freezeSignals = true;
   },
   hold: () => {
-    trainer.autoRespond = false;
+    trainer.hold();
   },
   respond: (opcode: number, result = 1) => trainer.respond(opcode, result),
   disconnect: () => trainer.disconnect(),
-  reconnect: () => {
+  loseControl: trainer.loseControl,
+  reconnect: async () => {
     controller.dispose();
-    trainer = new SimulatedTrainer();
-    controller = new ErgController(trainer);
+    trainer.writes.length = 0;
+    trainer.resumeResponses();
     version++;
-    feed();
-    render();
+    await connect();
   },
 };
 declare global {
@@ -84,3 +89,12 @@ declare global {
   }
 }
 window.ergFixture = fixture;
+void connect()
+  .then(() => setInterval(feed, 250))
+  .catch((error: unknown) => {
+    root.render(
+      <p role="alert">
+        {error instanceof Error ? error.message : String(error)}
+      </p>,
+    );
+  });

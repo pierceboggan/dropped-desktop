@@ -44,6 +44,9 @@ export class SimulatedTrainer implements FtmsPort {
     this.status.clear();
     this.invalidated.clear();
   }
+  retire() {
+    this.current = false;
+  }
   respond(opcode: number, result = 1) {
     this.control.forEach((listener) => listener(packet(0x80, opcode, result)));
   }

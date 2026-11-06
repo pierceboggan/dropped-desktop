@@ -69,6 +69,7 @@ test('ERG consent, ramp, pause and explicit resume use the real controls', async
     page.getByRole('button', { name: 'Enable ERG', exact: true }),
   ).toBeDisabled();
   expect(await page.evaluate(() => window.ergFixture.writes())).toEqual([]);
+  expect(await page.evaluate(() => window.ergFixture.connections())).toBe(1);
   await enable();
   expect(
     (await page.evaluate(() => window.ergFixture.writes())).slice(0, 3),
@@ -117,13 +118,31 @@ test('ERG stale telemetry and connection replacement remain disarmed', async () 
   expect(await page.evaluate(() => window.ergFixture.state().armed)).toBe(
     false,
   );
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     window.ergFixture.disconnect();
-    window.ergFixture.reconnect();
+    await window.ergFixture.reconnect();
   });
   await expect(page.getByRole('status')).toContainText('ERG is off');
   expect(await page.evaluate(() => window.ergFixture.writes())).toEqual([]);
   await expect(page.getByRole('checkbox')).not.toBeChecked();
+  expect(await page.evaluate(() => window.ergFixture.connections())).toBe(2);
+});
+
+test('ERG selected-connection loss invalidates pending writes and never takes control after reconnect', async () => {
+  await enable();
+  await page.evaluate(() => window.ergFixture.disconnect());
+  await expect(page.getByRole('alert')).toContainText(
+    'Resistance state is unknown',
+  );
+  await page.evaluate(() => window.ergFixture.reconnect());
+  expect(await page.evaluate(() => window.ergFixture.writes())).toEqual([]);
+  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  await enable();
+  await page.evaluate(() => window.ergFixture.loseControl());
+  await expect(page.getByRole('alert')).toContainText(
+    'control changed externally',
+  );
+  expect(await page.evaluate(() => window.ergFixture.connected())).toBe(true);
 });
 
 test('ERG skip and stop disarm before another target can be applied', async () => {
