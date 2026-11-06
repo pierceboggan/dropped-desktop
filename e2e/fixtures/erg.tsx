@@ -1,86 +1,59 @@
+import { createRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ErgControls } from '../../src/trainer/ErgControls';
-import { ErgController, type ErgInput } from '../../src/trainer/controller';
+import { PlayerController } from '../../src/player/controller';
+import { WORKOUTS } from '../../src/domain';
+import {
+  TrainerControl,
+  type TrainerControlHandle,
+} from '../../src/trainer/TrainerControl';
 import { simulatedGatt } from './erg-gatt';
 import '../../src/styles.css';
 
 const trainer = simulatedGatt();
-let controller: ErgController;
-let lifecycle: ErgInput['lifecycle'] = 'running';
-let skipSequence = 0;
+const player = new PlayerController();
+const handle = createRef<TrainerControlHandle>();
 let freezeSignals = false;
-
-function feed() {
-  const at = performance.now();
-  if (!freezeSignals) trainer.telemetry();
-  const readings = trainer.devices.getSnapshot().trainer;
-  controller.update({
-    lifecycle,
-    rideId: 'simulated-workout',
-    skipSequence,
-    targetWatts: 150,
-    at,
-    cadence: readings.cadence ?? null,
-    power: readings.power ?? null,
-  });
-}
+player.start(WORKOUTS[0], 200);
+const original = player.getSnapshot()!;
+const checkpoint = {
+  id: original.id,
+  snapshot: original.snapshot,
+  startedAt: original.startedAt,
+  sequence: original.sequence,
+  intervalIndex: original.intervalIndex,
+  intervalElapsedMs: original.intervalElapsedMs,
+  activeElapsedMs: original.activeElapsedMs,
+  results: original.results,
+  recoverable: true,
+  endReason: null,
+};
 const root = createRoot(document.getElementById('root')!);
-let version = 0;
-function render() {
-  root.render(
-    <main>
-      <h1>Simulated ERG controls</h1>
-      <ErgControls
-        key={version}
-        controller={controller}
-        trainerName="Simulated FTMS trainer"
-      />
-    </main>,
-  );
-}
-async function connect() {
-  await trainer.connect();
-  controller = new ErgController(await trainer.devices.openTrainerControl());
-  feed();
-  render();
-}
-
 const fixture = {
   writes: () => trainer.writes,
   connections: trainer.connections,
   connected: trainer.connected,
-  state: () => controller.getSnapshot(),
-  pause: () => {
-    lifecycle = 'paused';
-    feed();
-  },
-  resume: () => {
-    lifecycle = 'running';
-    feed();
-  },
-  skip: () => {
-    skipSequence++;
-    feed();
-  },
-  stop: () => {
-    lifecycle = 'stopped';
-    feed();
-  },
+  pause: () => player.dispatch('pause'),
+  resume: () => player.dispatch('resume'),
+  skip: () => player.dispatch('skip'),
+  stop: () => player.dispatch('finish'),
+  navigate: () => handle.current?.disengage('Navigating away.'),
   freeze: () => {
     freezeSignals = true;
   },
-  hold: () => {
-    trainer.hold();
-  },
-  respond: (opcode: number, result = 1) => trainer.respond(opcode, result),
-  disconnect: () => trainer.disconnect(),
+  hold: trainer.hold,
+  respond: trainer.respond,
+  disconnect: trainer.disconnect,
   loseControl: trainer.loseControl,
   reconnect: async () => {
-    controller.dispose();
     trainer.writes.length = 0;
     trainer.resumeResponses();
-    version++;
-    await connect();
+    await trainer.connect();
+    trainer.telemetry();
+    trainer.devices.tick();
+  },
+  restore: () => {
+    player.dispatch('cancel');
+    player.restore(checkpoint);
   },
 };
 declare global {
@@ -89,8 +62,26 @@ declare global {
   }
 }
 window.ergFixture = fixture;
-void connect()
-  .then(() => setInterval(feed, 250))
+void trainer
+  .connect()
+  .then(() => {
+    trainer.telemetry();
+    root.render(
+      <main>
+        <h1>Simulated ERG controls</h1>
+        <TrainerControl
+          ref={handle}
+          player={player}
+          devices={trainer.devices}
+        />
+      </main>,
+    );
+    setInterval(() => {
+      if (!freezeSignals) trainer.telemetry();
+      trainer.devices.tick();
+      player.tick();
+    }, 250);
+  })
   .catch((error: unknown) => {
     root.render(
       <p role="alert">

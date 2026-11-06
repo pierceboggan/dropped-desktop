@@ -1,8 +1,8 @@
 # ERG trainer control
 
-Implementation status: the production Bluetooth adapter, ERG controller and controls
-below run together against simulated GATT devices. Workout-player and App wiring
-remain pending. ERG is currently unavailable in the app.
+Implementation status: the production Bluetooth adapter, workout-player binding and
+ERG controls run together against simulated GATT devices. The App mount remains
+pending. ERG is currently unavailable in the app.
 
 ## Protocol and hardware limits
 
@@ -58,9 +58,24 @@ Every operation is bound to the exact selected connection attempt and its exclus
 
 Discovery failure or any ambiguous command outcome retires control for the entire connection attempt. Closing and reopening a controller cannot bypass that requirement; reconnect is required. Reconnection creates fresh unarmed state with new consent. Capabilities and control ownership are never stored with rider data.
 
-The player feeds `ErgInput` with running/paused/ended lifecycle, execution ID, monotonic heartbeat, the current watt target and fresh readings. A skipped interval increments `skipSequence`. Safety transitions must be delivered synchronously through the player's event subscription. App navigation must call `disengage()` before changing surfaces. Disposal immediately disables targets and keeps the response listener until the reset attempt settles.
+`TrainerControl` takes `{ player: PlayerController, devices: DeviceController, ref?: Ref<TrainerControlHandle> }`. Mount it persistently with the App-owned controller instances, hide its surface away from the workout page, and call `ref.current?.disengage(reason)` synchronously before every route change. It renders a separate **Prepare ERG** action followed by the ceiling/consent controls. Acquisition errors remain visible. Cancellation ignores late discovery results and closes their lease without writing.
 
-A restored workout stays paused at its durable saved position. Restore must neither replay control events nor recreate a lease; require reconnection, explicit workout Resume and separate ERG consent. This final recovery binding awaits player integration.
+The binding feeds `ErgInput` from the settled player snapshot with running/paused/ended lifecycle, execution ID, monotonic heartbeat, the current watt target and fresh trainer readings. A skipped interval increments `skipSequence`. Player events synchronously disengage on pause, skip and end; intermediate interval-ended snapshots never submit targets. App navigation must call `disengage()` before changing surfaces. Disposal immediately disables targets and keeps the response listener until the reset attempt settles.
+
+A restored workout stays paused at its durable saved position. On observing recovery, the binding calls `DeviceController.requireTrainerReconnect()` to retire the selected attempt's control lease while preserving telemetry. This requirement survives component remount after Resume; closing and reopening a controller cannot bypass it. A fresh connection, explicit workout Resume and separate ERG consent are required. The binding never replays control events or recreates a lease automatically.
+
+## Automated coverage
+
+The Electron fixture runs the production `TrainerControl`, player runtime, Bluetooth
+controller and FTMS adapter against injected synthetic GATT. It covers separate
+preparation/consent, response-held override, stale telemetry, skip/stop, connection
+replacement, external control loss, navigation disengagement and durable paused
+restore. It never uses the browser's real Bluetooth object.
+
+Focused unit regressions also cover discovery timeout, malformed capabilities,
+closed/replaced leases, command retirement across remount, the exact outgoing-target
+interval-boundary race and the restore/Resume/remount reconnect requirement.
+The App mount and real hardware remain separate verification boundaries.
 
 ## User-present physical verification
 

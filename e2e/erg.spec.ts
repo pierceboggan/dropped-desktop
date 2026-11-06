@@ -59,12 +59,24 @@ test.afterAll(async () => {
 });
 
 async function enable() {
+  if (!(await page.getByRole('checkbox').count())) await prepare();
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Enable ERG', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('ERG is active');
+  await expect(page.locator('.erg-controls').getByRole('status')).toContainText(
+    'ERG is active',
+  );
 }
+async function prepare() {
+  await page.getByRole('button', { name: /^Prepare ERG/ }).click();
+  await expect(page.getByRole('checkbox')).toBeVisible();
+}
+const status = () => page.locator('.erg-controls').getByRole('status');
+const off = () =>
+  expect(page.locator('.erg-controls header')).toContainText('Off');
 
 test('ERG consent, ramp, pause and explicit resume use the real controls', async () => {
+  expect(await page.evaluate(() => window.ergFixture.writes())).toEqual([]);
+  await prepare();
   await expect(
     page.getByRole('button', { name: 'Enable ERG', exact: true }),
   ).toBeDisabled();
@@ -75,22 +87,21 @@ test('ERG consent, ramp, pause and explicit resume use the real controls', async
     (await page.evaluate(() => window.ergFixture.writes())).slice(0, 3),
   ).toEqual([[0], [5, 50, 0], [7]]);
   await page.evaluate(() => window.ergFixture.pause());
-  await expect(page.getByRole('status')).toContainText('reset acknowledged');
+  await expect(status()).toContainText('reset acknowledged');
   await page.evaluate(() => window.ergFixture.resume());
   await expect(
     page.getByRole('button', { name: 'Enable ERG', exact: true }),
   ).toBeDisabled();
-  expect(await page.evaluate(() => window.ergFixture.state().armed)).toBe(
-    false,
-  );
+  await off();
   await enable();
   await page
     .getByRole('button', { name: 'Disengage ERG', exact: true })
     .click();
-  await expect(page.getByRole('status')).toContainText('reset acknowledged');
+  await expect(status()).toContainText('reset acknowledged');
 });
 
 test('ERG manual override during startup waits for the pending response and prevents targets', async () => {
+  await prepare();
   await page.evaluate(() => window.ergFixture.hold());
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Enable ERG', exact: true }).click();
@@ -100,9 +111,7 @@ test('ERG manual override during startup waits for the pending response and prev
   await page
     .getByRole('button', { name: 'Disengage ERG', exact: true })
     .click();
-  expect(await page.evaluate(() => window.ergFixture.state().armed)).toBe(
-    false,
-  );
+  await off();
   await page.evaluate(() => window.ergFixture.respond(0));
   await expect
     .poll(() => page.evaluate(() => window.ergFixture.writes()))
@@ -114,16 +123,15 @@ test('ERG manual override during startup waits for the pending response and prev
 test('ERG stale telemetry and connection replacement remain disarmed', async () => {
   await enable();
   await page.evaluate(() => window.ergFixture.freeze());
-  await expect(page.getByRole('status')).toContainText('reset acknowledged');
-  expect(await page.evaluate(() => window.ergFixture.state().armed)).toBe(
-    false,
-  );
+  await expect(status()).toContainText('reset acknowledged');
+  await off();
   await page.evaluate(async () => {
     window.ergFixture.disconnect();
     await window.ergFixture.reconnect();
   });
-  await expect(page.getByRole('status')).toContainText('ERG is off');
   expect(await page.evaluate(() => window.ergFixture.writes())).toEqual([]);
+  await prepare();
+  await expect(status()).toContainText('ERG is off');
   await expect(page.getByRole('checkbox')).not.toBeChecked();
   expect(await page.evaluate(() => window.ergFixture.connections())).toBe(2);
 });
@@ -136,6 +144,7 @@ test('ERG selected-connection loss invalidates pending writes and never takes co
   );
   await page.evaluate(() => window.ergFixture.reconnect());
   expect(await page.evaluate(() => window.ergFixture.writes())).toEqual([]);
+  await prepare();
   await expect(page.getByRole('checkbox')).not.toBeChecked();
   await enable();
   await page.evaluate(() => window.ergFixture.loseControl());
@@ -148,14 +157,38 @@ test('ERG selected-connection loss invalidates pending writes and never takes co
 test('ERG skip and stop disarm before another target can be applied', async () => {
   await enable();
   await page.evaluate(() => window.ergFixture.skip());
-  await expect(page.getByRole('status')).toContainText('reset acknowledged');
+  await expect(status()).toContainText('reset acknowledged');
   expect(
     (await page.evaluate(() => window.ergFixture.writes())).at(-1),
   ).toEqual([1]);
   await enable();
   await page.evaluate(() => window.ergFixture.stop());
-  await expect(page.getByRole('status')).toContainText('reset acknowledged');
-  expect(await page.evaluate(() => window.ergFixture.state().armed)).toBe(
-    false,
+  await expect(status()).toContainText('reset acknowledged');
+  await off();
+});
+
+test('ERG navigation handle disengages and actual paused restore requires reconnect plus separate consent', async () => {
+  await enable();
+  await page.evaluate(() => window.ergFixture.navigate());
+  await off();
+  await expect(status()).toContainText('reset acknowledged');
+  await page.evaluate(() => window.ergFixture.restore());
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Prepare ERG', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText(
+    'Disconnect and reconnect',
   );
+  await page.evaluate(async () => {
+    window.ergFixture.disconnect();
+    await window.ergFixture.reconnect();
+  });
+  await prepare();
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Enable ERG', exact: true }).click();
+  await expect(status()).toContainText('Start or resume');
+  expect(await page.evaluate(() => window.ergFixture.writes())).toEqual([]);
+  await page.evaluate(() => window.ergFixture.resume());
+  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  expect(await page.evaluate(() => window.ergFixture.writes())).toEqual([]);
+  await enable();
 });

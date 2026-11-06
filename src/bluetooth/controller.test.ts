@@ -336,6 +336,30 @@ describe('selected trainer FTMS adapter', () => {
     test.controller.stop();
   });
 
+  it('keeps restored-ride retirement on the selected attempt across controller remounts', async () => {
+    const test = await connectedTrainer();
+    const port = await test.controller.openTrainerControl();
+    const invalidated = vi.fn();
+    port.onInvalidated(invalidated);
+    test.controller.requireTrainerReconnect();
+    expect(invalidated).toHaveBeenCalledOnce();
+    expect(port.isCurrent()).toBe(false);
+    port.close();
+    await expect(test.controller.openTrainerControl()).rejects.toThrow(
+      /Reconnect/,
+    );
+    expect(test.device.gatt.connected).toBe(true);
+    const reconnect = test.controller.connect('trainer');
+    await test.flush();
+    test.pick(test.device);
+    await reconnect;
+    const fresh = await test.controller.openTrainerControl();
+    expect(fresh.isCurrent()).toBe(true);
+    expect(test.control.writeValueWithResponse).not.toHaveBeenCalled();
+    fresh.close();
+    test.controller.stop();
+  });
+
   it('does not interrupt teardown if an invalidation subscriber throws', async () => {
     const test = await connectedTrainer();
     const port = await test.controller.openTrainerControl();

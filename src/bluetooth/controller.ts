@@ -57,6 +57,7 @@ type Attempt = {
   abort: () => void;
   controlLease?: object;
   controlRetired?: boolean;
+  invalidateControl?: () => void;
 };
 const empty = (): DeviceState => ({
   status: 'disconnected',
@@ -141,7 +142,10 @@ export class DeviceController {
         attempt.controlLease === lease,
       onInvalidated: (listener) => {
         attempt.cleanup.push(listener);
+        attempt.invalidateControl = listener;
         return () => {
+          if (attempt.invalidateControl === listener)
+            attempt.invalidateControl = undefined;
           const index = attempt.cleanup.indexOf(listener);
           if (index >= 0) attempt.cleanup.splice(index, 1);
         };
@@ -153,6 +157,12 @@ export class DeviceController {
         if (attempt.controlLease === lease) attempt.controlRetired = true;
       },
     });
+  }
+  requireTrainerReconnect() {
+    const attempt = this.attempts.trainer;
+    if (!attempt?.active) return;
+    attempt.controlRetired = true;
+    attempt.invalidateControl?.();
   }
   start() {
     this.unsubscribe = this.bridge?.onDevices((update) => {
