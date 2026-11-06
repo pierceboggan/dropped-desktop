@@ -36,7 +36,9 @@ Unit tests cover interval boundaries, pause/resume, skip/finish/cancel, optional
 
 `e2e/player.spec.ts` mounts the production player component and hook in an isolated Electron fixture served over loopback. It checks keyboard controls, navigation while timing continues, suspended timers, paused recovery with explicit resume, missing FTP, stale/disconnected readings, and axe at 1440x960 and 900x650 renderer sizes. The fixture labels every screenshot **SIMULATED MEASUREMENTS** and never connects to sensors. Its pages and temporary data directories remain separate from the production app. Run it with `npx playwright test e2e/player.spec.ts`.
 
-The fixture establishes component behavior. Library launch, the shared device controller, durable recording recovery, and ERG consent still require integrated-app coverage after their shared changes land. Real sleep/wake on each OS, physical sensor timing, and screen-reader announcements require manual review.
+`e2e/player-production.spec.ts` launches the production App and uses its real rider-state and ride-journal IPC. It verifies stable scheduled snapshots, navigation while timing continues, pause exclusion, skipped and aborted results, explicit paused recovery across process restart, and a real journal-write failure followed by retry. Selected synthetic trainer/HR readings expire in the UI; the telemetry scenario checks zero trainer writes and axe at both supported desktop sizes. Private screenshots carry **SIMULATED MEASUREMENTS**.
+
+The App owns one device controller and keeps trainer control mounted across routes. Every page-navigation path disengages ERG before changing the page; prepare and enable require separate actions. The synthetic ERG suite exercises the real adapter and player binding. Real sleep/wake on each OS, physical sensor timing, resistance behavior, and screen-reader announcements require manual review.
 
 ## Plan builder coverage
 
