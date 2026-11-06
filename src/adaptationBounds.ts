@@ -66,8 +66,10 @@ export function boundedAlternatives(
   catalogue: readonly Workout[],
 ): Workout[] {
   return catalogue
-    .filter((candidate) =>
-      withinAdaptationBounds(current, candidate, direction),
+    .filter(
+      (candidate) =>
+        candidate.id !== current.id &&
+        withinAdaptationBounds(current, candidate, direction),
     )
     .sort(
       (a, b) =>

@@ -35,6 +35,12 @@ Saving feedback does not approve an edit.
   reports, enough recent history, and remaining capacity. Increases are confined
   to easy endurance duration. Recovery workouts, protected recovery weeks, and
   demanding intervals cannot receive an increase.
+- The evidence window is 28 days. Increases need at least three completed
+  endurance rides on different days spanning seven days. Every prescribed
+  interval must be completed and recorded active duration must reach 90% of the
+  prescription. Each recent ride must have current feedback and a final outcome.
+  An unresolved recording, a too-hard report, unknown completion of planned
+  work, or a recent explicit missed-session report blocks increases.
 - A reduction changes duration by 10-20%. An increase adds at most five minutes
   and 10% of the session's duration, with at most 5% additional weekly time.
   Peak target intensity never rises. Weighted target minutes are checked only
@@ -42,6 +48,20 @@ Saving feedback does not approve an edit.
 - The engine changes one existing session at a time. It preserves recovery
   spacing and uses the planner's validation for availability and weekly limits.
   It never moves missed hard work into an already scheduled week.
+
+A too-hard report from a finalized ride within seven days can support a
+reduction even when that ride ended early. An early stop with manageable effort
+does not explain why the ride stopped and supplies no reason to shorten work.
+Suggestions target a plan-generated session on a future date within seven days.
+Manual additions and sessions with recordings are protected.
+
+The engine chooses the smallest qualifying catalogue replacement. When none
+fits, it leaves the plan unchanged and explains that limit. The current version
+does not create new interval prescriptions or resize personal workouts.
+
+At most one increase can be accepted for a calendar week. Undo preserves that
+limit. A ride's finalized revision can support at most one reduction, including
+after a feedback re-save or undo, so repeated clicks cannot compound a cut.
 
 ## Approval and undo
 
