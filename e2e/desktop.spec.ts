@@ -637,6 +637,8 @@ test('expanded library combines zone, purpose and duration filters and retains t
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setSize(900, 650),
   );
+  await page.locator('.library-controls').scrollIntoViewIfNeeded();
+  await expect(page.locator('.library-controls')).toBeInViewport({ ratio: 1 });
   for (const button of await page.locator('.filter-tabs button').all())
     await expect(button).toBeInViewport();
   expect(
