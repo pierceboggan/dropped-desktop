@@ -52,6 +52,15 @@ async function launch() {
     env: { ...env, DROPPED_DATA_DIR: dataDir, DROPPED_BACKGROUND_TESTS: '1' },
   });
   page = await app.firstWindow();
+  await app.evaluate(({ BrowserWindow }) => {
+    // Hidden test windows still need normal frame delivery for native clicks.
+    BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(false);
+  });
+  expect(
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].isVisible(),
+    ),
+  ).toBe(false);
   page.on('pageerror', (error) => errors.push(error.message));
   await page.exposeFunction(
     'testRequestBluetooth',
