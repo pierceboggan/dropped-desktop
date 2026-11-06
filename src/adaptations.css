@@ -59,3 +59,16 @@
 .adaptation-panel .form-actions {
   flex-wrap: wrap;
 }
+
+.adaptation-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 12px;
+}
+
+.adaptation-panel details {
+  margin-block: 24px;
+}
