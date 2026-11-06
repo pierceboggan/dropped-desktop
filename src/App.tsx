@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bike,
+  Bluetooth,
   BookOpen,
   CalendarDays,
   Check,
@@ -58,8 +59,9 @@ import {
   WorkoutTile,
 } from './components';
 import ProfileForm from './ProfileForm';
+import Devices, { useDevices } from './Devices';
 
-type Page = 'calendar' | 'library' | 'profile';
+type Page = 'calendar' | 'library' | 'profile' | 'devices';
 type Detail = { workoutId: string; sessionId?: string };
 type LibraryFilters = {
   category: 'all' | WorkoutCategory;
@@ -85,6 +87,7 @@ const fullDate = (date: string) =>
 const shortcutModifier = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl+';
 
 export default function App() {
+  const devices = useDevices();
   const [state, setState] = useState<RiderState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -138,7 +141,7 @@ export default function App() {
     function navigate(event: KeyboardEvent) {
       if (
         !(event.metaKey || event.ctrlKey) ||
-        !['1', '2', '3'].includes(event.key) ||
+        !['1', '2', '3', '4'].includes(event.key) ||
         document.querySelector('dialog[open]')
       )
         return;
@@ -148,7 +151,9 @@ export default function App() {
           ? 'calendar'
           : event.key === '2'
             ? 'library'
-            : 'profile',
+            : event.key === '3'
+              ? 'profile'
+              : 'devices',
       );
       setDetail(null);
       setEditProfile(false);
@@ -274,6 +279,15 @@ export default function App() {
             Rider profile
             <span className="nav-shortcut">{shortcutModifier}3</span>
           </button>
+          <button
+            className={page === 'devices' ? 'active' : ''}
+            onClick={() => go('devices')}
+            aria-current={page === 'devices' ? 'page' : undefined}
+          >
+            <Bluetooth size={19} />
+            Devices
+            <span className="nav-shortcut">{shortcutModifier}4</span>
+          </button>
         </nav>
         <div className="sidebar-plan">
           <div className="plan-line">
@@ -323,7 +337,9 @@ export default function App() {
                   ? 'Calendar'
                   : page === 'library'
                     ? 'Workout library'
-                    : 'Rider profile'}
+                    : page === 'devices'
+                      ? 'Devices'
+                      : 'Rider profile'}
             </strong>
           </div>
           <span className="local-status">
@@ -379,6 +395,8 @@ export default function App() {
               }
               busy={busy}
             />
+          ) : page === 'devices' ? (
+            <Devices devices={devices} />
           ) : page === 'calendar' ? (
             <>
               <div className="page-heading">
