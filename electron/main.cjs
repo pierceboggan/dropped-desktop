@@ -7,6 +7,7 @@ const {
   net,
   session,
   nativeImage,
+  dialog,
 } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -62,7 +63,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     const iconPath = path.join(
       app.isPackaged
         ? process.resourcesPath
@@ -168,6 +169,15 @@ if (!app.requestSingleInstanceLock()) {
         console.error('Rider data write failed:', error.message),
       );
       await write;
+    });
+
+    const { registerRideIPC } = await import('./recording/ipc.mjs');
+    registerRideIPC({
+      ipcMain,
+      dialog,
+      trustedSender,
+      getWindow: () => window,
+      userData: app.getPath('userData'),
     });
 
     createWindow = () => {

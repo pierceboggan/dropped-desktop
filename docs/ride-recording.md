@@ -5,6 +5,32 @@ contains the workout prescription, its revision and category, the FTP at
 start, optional scheduled-session metadata, and ordered recording events.
 Editing or deleting a personal workout leaves its recorded prescription intact.
 
+## Rider-state migration and integration
+
+The existing `rider-state.json` moves from version 1 to version 2 in memory on
+load. Reading leaves the original bytes intact. The next explicit save writes
+the profile and calendar together with personal workouts, favorites, training
+plans, effort feedback and adaptation receipts. The renderer validates the
+canonical v2 schema before sending that single document; native IPC rejects
+legacy-shaped writes. Replacement syncs a temporary file before renaming it
+over the existing document, then syncs the directory on POSIX. A rejected
+schema or pre-rename write failure leaves the previous document in place.
+An error after rename can mean the new document reached disk without an
+acknowledgement.
+
+Scheduled rides and adaptation receipts retain validated workout snapshots,
+including built-in snapshots. Personal-workout sessions require a matching
+snapshot and remain valid after the personal source is deleted. Starter-plan
+replacement must preserve unrelated v2 collections.
+
+`getRideAPI()` returns the production `window.dropped.rides` bridge or `null`
+in a browser. App integration must show that recording requires the desktop
+app when this is null. It must route player commands through
+`RecordingController`, subscribe to its `preparing`, `error` and `recording`
+status, and expose explicit retry after a save failure. The nested recording
+status supplies pending-event count, saving state and the latest summary.
+App navigation and mounting History remain the player integration stage.
+
 ## Saving and recovery
 
 The main process owns `rides/v1/<ride UUID>.jsonl` under the selected Electron
@@ -65,6 +91,8 @@ Bluetooth's monotonic measurement timestamps are translated with an explicit
 Unix/monotonic clock anchor. Fresh, stale and missing values stay distinct.
 Measured zero is valid. Disconnected sources produce missing readings; stale
 values stay in the local journal with their observation time.
+Heart rate comes exclusively from the selected heart-rate source; trainer
+heart-rate readings never replace missing readings from that source.
 
 History compares actual interval time with the original prescription. It
 reports completed, skipped, aborted, partial and unstarted work separately.
@@ -105,7 +133,9 @@ laps, timers and session durations, including recovery gaps.
 
 The isolated hidden-Electron fixture exercises History, its accessibility,
 native-dialog export and explicit paused recovery using synthetic data.
-It uses a dedicated test preload and loopback page. Production App navigation,
-production preload wiring and the coordinated rider-state migration require
-their separate integration checks. Hardware interoperability and actual BLE
-devices remain outside the synthetic evidence.
+It uses a dedicated test preload and loopback page. Separate production-Electron
+tests cover the actual preload, legacy migration through a profile save,
+relaunch recovery, exact retry, FIT decode and rejected IPC requests.
+Production App navigation remains the player-owned integration stage.
+Hardware interoperability and actual BLE devices remain outside the synthetic
+evidence.
