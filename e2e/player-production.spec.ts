@@ -68,7 +68,9 @@ async function launch() {
   });
   page = await app.firstWindow();
   page.on('pageerror', (error) => failures.push(error.message));
-  await page.clock.install();
+  const clockStart = Date.now();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(clockStart + 60_000);
   await page.reload();
   await expect(
     page.getByRole('heading', { name: 'Your time. Your training.' }),
@@ -271,6 +273,7 @@ test('production save failure pauses the player and explicit retry preserves the
 
 test('production player consumes selected synthetic readings with accessible desktop proof and zero trainer writes', async ({}, info) => {
   await launch();
+  await page.clock.resume();
   await page.exposeFunction(
     'testRequestBluetooth',
     (devices: { deviceId: string; deviceName: string }[]) =>
