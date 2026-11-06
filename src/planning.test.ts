@@ -19,7 +19,11 @@ import {
   planSessionConflict,
   type PlanInput,
 } from './planning';
-import { resolveSessionWorkout, snapshotWorkout } from './personal-workouts';
+import {
+  duplicateWorkout,
+  resolveSessionWorkout,
+  snapshotWorkout,
+} from './personal-workouts';
 
 const today = '2026-11-06';
 const input: PlanInput = {
@@ -319,6 +323,92 @@ describe('safe append and protected calendars', () => {
         today,
       ),
     ).toThrow(/available riding time/);
+  });
+
+  it('preserves personal prescriptions and plan metadata through canonical v2 parsing', () => {
+    const personal = duplicateWorkout(workoutById('endurance-60'));
+    const existing: RideSession = {
+      ...ride('2026-11-10', personal.id),
+      workoutSnapshot: snapshotWorkout(personal),
+    };
+    const state = stateSchema.parse({
+      version: 1,
+      profile: { ...defaultProfile, name: 'Alex' },
+      sessions: [existing],
+      planStart: input.startDate,
+    });
+    // The original personal-library entry may be deleted after scheduling.
+    expect(state.personalWorkouts).toEqual([]);
+    const preview = buildPlan(input, state.sessions, today);
+    expect(preview.weeks[0].existingMinutes).toBe(60);
+    expect(
+      preview.sessions.some((session) => session.date === existing.date),
+    ).toBe(false);
+    const applied = applyPlan(preview, state.sessions, today);
+    const restored = stateSchema.parse(
+      JSON.parse(
+        JSON.stringify({
+          ...state,
+          sessions: applied.sessions,
+          trainingPlans: [applied.plan],
+        }),
+      ),
+    );
+    expect(restored.sessions[0]).toEqual(existing);
+    expect(restored.trainingPlans).toEqual([applied.plan]);
+    expect(restored.trainingPlans[0].sessionIds).not.toContain(existing.id);
+    expect(() =>
+      buildPlan(input, [{ ...existing, workoutSnapshot: undefined }], today),
+    ).toThrow();
+    expect(() =>
+      buildPlan(
+        input,
+        [
+          {
+            ...existing,
+            workoutSnapshot: snapshotWorkout(workoutById('endurance-60')),
+          },
+        ],
+        today,
+      ),
+    ).toThrow();
+    expect(() =>
+      applyPlan(
+        preview,
+        [
+          {
+            ...existing,
+            workoutSnapshot: snapshotWorkout({
+              ...personal,
+              revision: 2,
+              name: 'Changed prescription',
+            }),
+          },
+        ],
+        today,
+      ),
+    ).toThrow(/calendar changed/);
+  });
+
+  it('uses personal interval intensities for demanding-day spacing and recovery', () => {
+    const personal = duplicateWorkout(workoutById('tempo-45'));
+    const existing: RideSession = {
+      ...ride('2026-11-08', personal.id),
+      workoutSnapshot: snapshotWorkout({ ...personal, category: 'endurance' }),
+    };
+    const settings: PlanInput = {
+      ...input,
+      availability: [60, 60, 60, 60, 60, 60, 60],
+    };
+    const preview = buildPlan(settings, [existing], today);
+    expect(
+      preview.sessions
+        .filter((session) => demandingWorkout(resolveSessionWorkout(session)))
+        .every((session) => session.date >= '2026-11-11'),
+    ).toBe(true);
+    expect(() =>
+      buildPlan(settings, [{ ...existing, date: '2026-12-01' }], today),
+    ).toThrow(/Recovery/);
   });
 
   it('rejects collisions with weekly/daily capacity and protected recovery', () => {
