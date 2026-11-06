@@ -48,9 +48,9 @@ Starter plans continue to use only the original six Endurance and two Tempo pres
 
 Scheduling rejects rides that exceed the current daily or weekly limit. Update the profile to change a limit. **Rebuild starter plan** asks for confirmation before replacing the entire calendar, including custom rides and notes.
 
-## Plan builder modules
+## Training plan builder
 
-`PlanBuilder` supplies a separate create, preview and explicit-apply flow. Its production navigation and atomic storage integration belong to the coordinated player/storage changes. The existing onboarding generator and rebuild action retain their original behavior.
+Choose **Build a plan** from the calendar to create a block, review every week and confirm before adding it. Existing onboarding and the separately confirmed starter rebuild retain their original scheduling rules.
 
 The builder accepts a Monday start, a 4/8/12-week block, daily minute limits and a weekly ceiling from 0.5 to 15 hours. Riders enter their recent average hours separately. An optional event must fit within the chosen block and allow at least four calendar weeks; a distance or climbing goal is required. Event preparation ends before the event, with lighter weeks wherever the final seven days fall. Event duration, terrain and readiness require the rider's judgment.
 
@@ -60,7 +60,7 @@ Weekly volume starts from recent riding, with a 60-minute starting allowance for
 
 The planner preserves all existing rides and avoids their occupied dates. Existing rides count toward daily and weekly limits. A conflicting ride blocks the preview with an explanation. Demanding work requires two clear calendar days around other demanding rides, including across block boundaries. An unfillable focused session becomes easy riding with a visible warning. Applying a plan rechecks the full calendar fingerprint, regenerates the proposed additions and rejects altered or stale previews.
 
-`src/planning-schema.ts` owns the dependency-free `PlanInput`, `PlanWeek` and `AppliedPlan` schemas. The storage owner persists `trainingPlans` with the appended sessions in one save. `AppliedPlan.sessionIds` supplies provenance while the legacy session `source` stays `manual`; `weeks` preserves each phase and volume ceiling. Saved profile preferences remain unchanged. Calendar warnings and accepted adaptations for member sessions should use `planSessionConflict` with the saved plan limits. The helper resolves saved workout snapshots through `resolveSessionWorkout`.
+`src/planning-schema.ts` owns the dependency-free `PlanInput`, `PlanWeek` and `AppliedPlan` schemas. Version-2 storage persists `trainingPlans` with the appended sessions in one atomic save. `AppliedPlan.sessionIds` supplies provenance while the legacy session `source` stays `manual`; `weeks` preserves each phase and volume ceiling. Saved profile preferences remain unchanged. Calendar warnings and edits use the limits of applicable plan weeks, including preserved manual rides in those weeks. Adding another plan checks the combined calendar against every overlapping block. The validator resolves saved workout snapshots through `resolveSessionWorkout`, so later library edits leave historical prescriptions intact.
 
 These dose and eligibility rules are conservative product choices. The [2024 systematic review of intensity distributions](https://pmc.ncbi.nlm.nih.gov/articles/PMC11329428/) reports a small VO2peak benefit for polarized training across 17 studies, clearest in highly trained athletes and shorter interventions; time-trial results were similar across distributions. Its physiological zones differ from FTP categories. The review does not validate this planner or establish sweet spot as universally optimal. Medical readiness and individual recovery remain outside the builder's assessment.
 
