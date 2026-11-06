@@ -72,6 +72,7 @@ export type PlanPreview = {
 
 export const demandingWorkout = (workout: Workout) =>
   workout.blocks.some((block) => block.intensity >= 76);
+export const MIN_DEMANDING_SPACING_DAYS = 3;
 const workMinutes = (workout: Workout) =>
   workout.blocks.reduce(
     (sum, block) => sum + (block.intensity >= 76 ? block.minutes : 0),
@@ -186,7 +187,12 @@ export function planSessionConflict(
   const demanding = others.filter((ride) =>
     demandingWorkout(resolveSessionWorkout(ride)),
   );
-  if (demanding.some((ride) => dayDistance(ride.date, candidate.date) < 3))
+  if (
+    demanding.some(
+      (ride) =>
+        dayDistance(ride.date, candidate.date) < MIN_DEMANDING_SPACING_DAYS,
+    )
+  )
     return 'Keep two clear calendar days between demanding rides.';
   if (demanding.some((ride) => monday(ride.date) === week.startDate))
     return 'This block allows one demanding day per week.';

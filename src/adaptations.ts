@@ -21,7 +21,11 @@ import {
   snapshotWorkout,
   workoutCategory,
 } from './personal-workouts';
-import { planSessionConflict } from './planning';
+import {
+  demandingWorkout,
+  MIN_DEMANDING_SPACING_DAYS,
+  planSessionConflict,
+} from './planning';
 import type { AppliedPlan, PlanWeek } from './planning-schema';
 import type { RideSummary } from './recording/types';
 import { sessionSchema } from './domain';
@@ -53,8 +57,16 @@ export type AdaptationReview = {
 };
 
 const DAY = 86_400_000;
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
+// Schema parsing and disk reloads can reorder object keys without changing data.
+const serialize = (value: unknown) =>
+  JSON.stringify(value, (_key, entry: unknown) =>
+    entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+      ? Object.fromEntries(
+          Object.entries(entry).sort(([a], [b]) => a.localeCompare(b)),
+        )
+      : entry,
+  );
+const same = (a: unknown, b: unknown) => serialize(a) === serialize(b);
 const localDay = (timestamp: number) => dateKey(new Date(timestamp));
 const finalized = (ride: RideSummary, now: number) =>
   !ride.recoverable &&
@@ -67,7 +79,7 @@ const finalized = (ride: RideSummary, now: number) =>
   ride.activeMs > 0;
 
 function contextKey(context: AdaptationContext, now: number): string {
-  return JSON.stringify({
+  return serialize({
     day: localDay(now),
     profile: context.profile,
     sessions: context.sessions,
@@ -115,9 +127,25 @@ function conflict(
   context: AdaptationContext,
   candidate: RideSession,
   week: PlanWeek,
+  now: number,
 ) {
   const plan = context.plan;
   if (!plan) return 'This session no longer belongs to an applied plan.';
+  if (context.profile.goal !== plan.input.goal)
+    return 'Your goal changed. Review the training plan before changing this ride.';
+  if (
+    demandingWorkout(resolveSessionWorkout(candidate)) &&
+    context.rides.some(
+      (ride) =>
+        ride.startedAt <= now &&
+        ride.activeMs > 0 &&
+        demandingWorkout(ride.prescription.workout) &&
+        candidate.date >= localDay(ride.startedAt) &&
+        candidate.date <
+          addDays(localDay(ride.startedAt), MIN_DEMANDING_SPACING_DAYS),
+    )
+  )
+    return 'Keep two clear calendar days after a ride prescribed as demanding.';
   return planSessionConflict(
     {
       ...plan.input,
@@ -296,7 +324,7 @@ export function reviewAdaptations(
           Math.floor(weeklyMinutes * ADAPTATION_LIMITS.weeklyIncreaseFraction)
       )
         continue;
-      if (conflict(context, after, week)) continue;
+      if (conflict(context, after, week, now)) continue;
       const key = JSON.stringify([1, direction, evidenceIds]);
       if (context.receipts.some((receipt) => receipt.proposalKey === key))
         return hold(
@@ -402,7 +430,7 @@ export function undoAdaptation(
     throw new Error(
       'This ride or its plan changed. Undo would overwrite newer work.',
     );
-  const warning = conflict(context, receipt.before, week);
+  const warning = conflict(context, receipt.before, week, now);
   if (warning) throw new Error(`Undo is blocked: ${warning}`);
   return {
     sessions: context.sessions.map((session) =>
