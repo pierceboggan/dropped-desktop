@@ -36,6 +36,8 @@ Expanded-library E2E cases exercise every category and count, combined duration 
 
 `npx playwright test e2e/planning-production.spec.ts` exercises **Build a plan** in the production Electron app and writes through its preload/IPC bridge. It verifies preview confirmation, append-only application, a full process restart retaining v2 plan metadata and personal prescriptions, failed disk writes with a single retry, and preservation of unrelated rider collections. Calendar cases use block availability that differs from saved profile preferences, reject daily/weekly overload and protect recovery weeks. A second overlapping plan cannot weaken an existing block's limits. Production preview and calendar surfaces receive axe scans; screenshots stay in the private evidence directory.
 
+Two integration regressions cover authoritative saves and block boundaries. An external calendar change after preview forces a fresh preview and preserves the external notes/profile changes on retry. Adding a demanding ride just outside a block revalidates nearby preserved manual rides inside its weeks, even when they are absent from the plan's generated membership list.
+
 The canonical v2 unit cases count personal snapshots after their original library entry is deleted, reject missing/mismatched snapshots and detect snapshot-only changes after preview. Interval intensity determines demanding-day spacing even when a personal category label is misleading. These checks cover app behavior; clinical safety and individualized training effectiveness remain outside their scope.
 
 ## Player component coverage
