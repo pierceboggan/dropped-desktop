@@ -46,6 +46,9 @@ test.beforeEach(async () => {
     },
     { ...sample(3, 2000, 0), executionSequence: 4 },
   ]);
+  await launchFixture();
+});
+async function launchFixture() {
   const origin = server.resolvedUrls?.local[0];
   if (!origin) throw new Error('Recording fixture did not start.');
   const env = Object.fromEntries(
@@ -73,7 +76,7 @@ test.beforeEach(async () => {
     page.getByRole('heading', { name: 'Ride history' }),
   ).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-});
+}
 test.afterEach(async ({}, info) => {
   if (page && !page.isClosed() && info.status !== info.expectedStatus)
     await page.screenshot({ path: info.outputPath('failure.png') });
@@ -141,6 +144,21 @@ test('recovery requires explicit resume and retains durable skipped intervals', 
   expect(saved.activeMs).toBe(4000);
   expect(saved.elapsedMs).toBe(4000);
   expect(saved.intervals[0].outcome).toBe('skipped');
+  await page.clock.runFor(1000);
+  const closed = app.waitForEvent('close');
+  app.process().kill('SIGKILL');
+  await closed;
+  await launchFixture();
+  await page.getByRole('button', { name: /Synthetic interval ride/ }).click();
+  await expect(page.getByText('Continue from your last save')).toBeVisible();
+  const recovered = await createRideStore(
+    path.join(dataDir, 'rides', 'v1'),
+  ).read(header().id);
+  expect(recovered).toMatchObject({
+    activeMs: 4000,
+    elapsedMs: 4000,
+    recoverable: true,
+  });
 });
 
 test('declining resume preserves the partial ride as terminal interrupted', async () => {
