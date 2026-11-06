@@ -128,13 +128,11 @@ export class FtmsChannel {
       };
       this.pending = pending;
       // The indication may arrive before the browser resolves the GATT write.
-      Promise.resolve()
-        .then(() => {
-          if (!this.usable || this.pending !== pending)
-            throw new Error('Trainer connection changed before the write.');
-          return this.port.writeControl(command);
-        })
-        .then(
+      try {
+        // Submit before returning so override can distinguish a submitted write
+        // from future work. Keep pending installed for synchronous indications.
+        const write = this.port.writeControl(command);
+        Promise.resolve(write).then(
           () => {
             if (this.pending !== pending) return;
             pending.writeDone = true;
@@ -147,6 +145,13 @@ export class FtmsChannel {
               ),
             ),
         );
+      } catch (error) {
+        this.invalidate(
+          new Error(
+            `Trainer write failed: ${error instanceof Error ? error.message : String(error)}. Resistance state is unknown.`,
+          ),
+        );
+      }
     });
   }
 

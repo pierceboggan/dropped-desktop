@@ -1,5 +1,9 @@
 # ERG trainer control
 
+Implementation status: the protocol/controller and controls below run in simulated
+tests. Production integration awaits the reviewed Bluetooth and workout-player
+baseline. ERG is currently unavailable in the app.
+
 ## Protocol and hardware limits
 
 Dropped uses Bluetooth Fitness Machine Service (FTMS), service `0x1826`.
@@ -13,6 +17,10 @@ The selected trainer must expose:
 | Supported Power Range `0x2AD8`         | Readable; valid signed minimum/maximum and unsigned increment in watts |
 | Fitness Machine Control Point `0x2AD9` | Write with response and indications                                    |
 | Fitness Machine Status `0x2ADA`        | Notifications, including control-permission loss                       |
+
+The production adapter must also verify a notifying Indoor Bike Data (`0x2AD2`)
+characteristic on the selected FTMS service to avoid issuing Start to another
+kind of fitness machine.
 
 Power increments above 25 W and minimum powers above 50 W are unsupported by the conservative starting ramp. Fresh trainer power and cadence are required throughout control.
 

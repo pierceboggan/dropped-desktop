@@ -67,7 +67,7 @@ export function ErgControls({
       <div className="erg-actions">
         <button
           type="button"
-          className="primary"
+          className="button primary"
           disabled={!consent || state.armed || busy}
           onClick={() => {
             controller.arm(Number(ceiling), consent);

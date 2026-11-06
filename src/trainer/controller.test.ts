@@ -160,6 +160,36 @@ describe('ERG lifecycle', () => {
     });
   });
 
+  it('submits a target synchronously and never sends another target after override returns', async () => {
+    await arm();
+    now += 1000;
+    controller.update(input());
+    const submitted = port.writes.filter((bytes) => bytes[0] === 5);
+    expect(submitted).toEqual([
+      [5, 50, 0],
+      [5, 75, 0],
+    ]);
+    controller.disengage();
+    await settle();
+    expect(port.writes.filter((bytes) => bytes[0] === 5)).toEqual(submitted);
+    expect(port.writes.at(-1)).toEqual([1]);
+  });
+
+  it('keeps disconnect uncertainty when reset acknowledgement and disconnect race', async () => {
+    await arm();
+    port.autoRespond = false;
+    controller.disengage();
+    await settle();
+    port.respond(1);
+    port.disconnect();
+    await settle();
+    expect(controller.getSnapshot()).toMatchObject({
+      armed: false,
+      phase: 'fault',
+      release: 'unconfirmed',
+    });
+  });
+
   it('reports an unconfirmed reset on timeout and rejects rearming on the same connection', async () => {
     await arm();
     port.autoRespond = false;

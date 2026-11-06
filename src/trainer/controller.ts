@@ -240,6 +240,7 @@ export class ErgController {
       if (this.snapshot.armed && !this.owned) {
         this.validate();
         await this.channel.execute(Uint8Array.of(0x00));
+        this.requireCurrent();
         this.owned = true;
       }
       if (this.snapshot.armed && this.owned) {
@@ -254,6 +255,7 @@ export class ErgController {
           const next = targetWatts(ramp, this.snapshot.ceiling!, this.range);
           if (previous !== next) {
             await this.channel.execute(powerCommand(next));
+            this.requireCurrent();
             this.lastTargetAt = this.now();
             this.set({ acknowledgedWatts: next, release: 'unconfirmed' });
           }
@@ -261,6 +263,7 @@ export class ErgController {
         if (this.snapshot.armed && !this.started) {
           this.validate();
           await this.channel.execute(Uint8Array.of(0x07));
+          this.requireCurrent();
           this.started = true;
         }
         if (this.snapshot.armed)
@@ -284,6 +287,7 @@ export class ErgController {
         this.set({ phase: 'releasing', release: 'pending' });
         try {
           await this.channel.execute(Uint8Array.of(0x01));
+          this.requireCurrent();
           this.set({
             phase: 'off',
             release: 'acknowledged',
@@ -320,5 +324,12 @@ export class ErgController {
     this.channel.close();
     this.port.close();
     this.listeners.clear();
+  }
+
+  private requireCurrent() {
+    if (!this.channel.usable)
+      throw new Error(
+        'Trainer connection changed. Resistance state is unknown.',
+      );
   }
 }
