@@ -47,6 +47,8 @@ Set `DROPPED_EXECUTABLE` to an unpacked application's executable to run the same
 
 The icon case attaches the PNG and its measured properties. Native OS icon caching, Dock/taskbar appearance at different display scales, and installed Linux desktop entries still require manual review. The approved artwork's transparent margin is preserved when generating smaller representations.
 
+Windows PE icon groups encode a 256px dimension as zero. The package check normalizes that sentinel while retaining the exact frame count and byte comparisons. `npm run test:package-icons` round-trips the approved ICO through PE resources on any host and checks that missing frames, altered dimensions and changed payloads still fail. These cases also run at the start of `npm run test:package`.
+
 On a shared desktop, run with `DROPPED_BACKGROUND_TESTS=1` to avoid taking keyboard focus from the user. This mode requires an explicit `DROPPED_DATA_DIR`, which the test harness supplies. Initial windows stay hidden; the duplicate-launch case shows its window without activating it. CI leaves this option unset to exercise normal window activation. Background-mode timing measurements should be compared only with other background-mode runs.
 
 ## Accessibility scope

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build, Platform } from 'electron-builder';
-import * as ResEdit from 'resedit';
+import { assertWindowsIcon } from './windows-icon.mjs';
 
 const require = createRequire(import.meta.url);
 const output = path.resolve('release/icon-check');
@@ -46,30 +46,9 @@ if (process.platform === 'darwin') {
     process.arch === 'x64' ? 'win-unpacked' : `win-${process.arch}-unpacked`,
     'Dropped.exe',
   );
-  const binary = ResEdit.NtExecutable.from(await readFile(executable));
-  const resources = ResEdit.NtExecutableResource.from(binary);
-  const expected = ResEdit.Data.IconFile.from(
+  assertWindowsIcon(
+    await readFile(executable),
     await readFile('assets/icons/icon.ico'),
-  ).icons;
-  const groups = ResEdit.Resource.IconGroupEntry.fromEntries(resources.entries);
-  assert.ok(
-    groups.some((group) => {
-      const icons = group.getIconItemsFromEntries(resources.entries);
-      return (
-        icons.length === expected.length &&
-        icons.every((icon, index) => {
-          const source = expected[index].data;
-          return (
-            icon.width === source.width &&
-            icon.height === source.height &&
-            Buffer.from(icon.isRaw() ? icon.bin : icon.generate()).equals(
-              Buffer.from(source.isRaw() ? source.bin : source.generate()),
-            )
-          );
-        })
-      );
-    }),
-    'The Windows executable must embed every approved ICO frame.',
   );
 } else if (process.platform === 'linux') {
   executable = path.join(
