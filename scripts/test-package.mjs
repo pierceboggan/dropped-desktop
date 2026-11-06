@@ -80,7 +80,7 @@ const result = spawnSync(
     require.resolve('@playwright/test/cli'),
     'test',
     '--grep',
-    'app icon|Bluetooth|production migration|production ride',
+    'app icon|Bluetooth|production|personal library|scheduled personal',
     '--output',
     'test-results/packaged',
   ],
