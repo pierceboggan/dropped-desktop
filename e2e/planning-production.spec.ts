@@ -217,6 +217,10 @@ test('production builder appends reviewed plans and preserves v2 metadata and pe
   ).toBeDisabled();
   expect(await readState()).toEqual(seed);
   await capture(info, 'plan-builder-production-preview');
+  await page
+    .getByRole('checkbox', { name: 'I reviewed the rides' })
+    .scrollIntoViewIfNeeded();
+  await capture(info, 'plan-builder-production-confirmation');
   await applyPreview();
   const applied = await readState();
   expect(applied.trainingPlans).toHaveLength(1);
@@ -400,4 +404,72 @@ test('production plan application respects the limits of an overlapping saved pl
   await page.getByRole('button', { name: 'Apply plan', exact: true }).click();
   await expect(page.locator('.plan-builder').getByRole('alert')).toBeVisible();
   expect(await readState()).toEqual(seed);
+});
+
+test('production builder rejects an externally changed calendar and previews the latest saved data', async () => {
+  const seed = seedState();
+  await launch(seed);
+  await preparePreview();
+  const changed: RiderState = {
+    ...seed,
+    sessions: seed.sessions.map((ride) =>
+      ride.id === originalId
+        ? { ...ride, notes: 'Saved externally while previewing' }
+        : ride,
+    ),
+    profile: { ...seed.profile, ftp: 240 },
+  };
+  await writeFile(
+    path.join(dataDir, 'rider-state.json'),
+    JSON.stringify(changed),
+  );
+  await page.getByRole('checkbox', { name: 'I reviewed the rides' }).check();
+  await page.getByRole('button', { name: 'Apply plan', exact: true }).click();
+  await expect(
+    page.locator('.plan-builder').getByRole('alert').first(),
+  ).toContainText('calendar changed');
+  await expect(
+    page.getByRole('button', { name: 'Apply plan', exact: true }),
+  ).toBeDisabled();
+  expect(await readState()).toEqual(changed);
+  await page.getByRole('button', { name: 'Edit plan settings' }).click();
+  await page.getByRole('button', { name: 'Preview plan', exact: true }).click();
+  await applyPreview();
+  const applied = await readState();
+  expect(applied.profile).toEqual(changed.profile);
+  expect(applied.sessions.slice(0, changed.sessions.length)).toEqual(
+    changed.sessions,
+  );
+  expect(applied.trainingPlans).toHaveLength(1);
+});
+
+test('production calendar protects preserved manual intensity across a plan boundary', async () => {
+  const seed = seedState();
+  seed.profile.availability[6] = 60;
+  seed.sessions.push({
+    id: 'preserved-manual-tempo',
+    date: startDate,
+    workoutId: 'tempo-45',
+    source: 'manual',
+    notes: 'Preserve this demanding day',
+  });
+  await launch(seed);
+  await preparePreview();
+  await applyPreview();
+  const applied = await readState();
+  expect(applied.trainingPlans[0].sessionIds).not.toContain(
+    'preserved-manual-tempo',
+  );
+  await page
+    .getByRole('button', { name: 'Schedule a ride', exact: true })
+    .click();
+  await page.getByLabel('Workout', { exact: true }).selectOption('tempo-45');
+  await page.getByLabel('Ride date').fill(addDays(startDate, -1));
+  await page
+    .getByRole('button', { name: 'Add to calendar', exact: true })
+    .click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
+    'two clear calendar days',
+  );
+  expect(await readState()).toEqual(applied);
 });
