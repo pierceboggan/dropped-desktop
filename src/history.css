@@ -1,0 +1,163 @@
+.ride-history {
+  display: grid;
+  gap: 22px;
+  max-width: 1160px;
+}
+.ride-history-heading,
+.ride-history-detail-header,
+.ride-history-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ride-history-heading p,
+.ride-history-help {
+  color: var(--muted);
+  line-height: 1.65;
+}
+.ride-history-heading h1 {
+  margin: 7px 0 10px;
+}
+.ride-history-list {
+  display: grid;
+  gap: 12px;
+}
+.ride-history-card {
+  padding: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+}
+.ride-history-card:hover {
+  border-color: var(--selection-border);
+  background: var(--selection);
+}
+.ride-history-card > span {
+  display: grid;
+  gap: 9px;
+}
+.ride-history-card > span:last-child {
+  justify-items: end;
+}
+.ride-history-card strong {
+  font-size: 17px;
+}
+.ride-history-card span span:last-child,
+.ride-history-detail-header > span:nth-child(2) {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ride-status {
+  display: inline-block;
+  width: fit-content;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--warning-surface);
+  color: var(--warning-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ride-status.complete {
+  background: #e7f2ec;
+  color: var(--success);
+}
+.ride-history-empty {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 80px 24px;
+  text-align: center;
+  border: 1px dashed var(--control-border);
+  border-radius: 12px;
+  color: var(--muted);
+}
+.ride-history-error,
+.ride-recovery,
+.ride-history-notice {
+  border-radius: 10px;
+  padding: 20px;
+  line-height: 1.65;
+}
+.ride-history-error {
+  color: var(--error-ink);
+  background: var(--error-surface);
+  border: 1px solid var(--error-border);
+  overflow-wrap: anywhere;
+}
+.ride-recovery {
+  background: var(--warning-surface);
+  color: var(--warning-ink);
+  border: 1px solid var(--warning-border);
+}
+.ride-recovery h2 {
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+.ride-history-actions {
+  justify-content: flex-start;
+  margin-top: 16px;
+}
+.ride-history-notice {
+  color: var(--success);
+  background: #e7f2ec;
+}
+.ride-history-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.ride-history-stats > div {
+  display: grid;
+  gap: 12px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+}
+.ride-history-stats span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ride-history-stats strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.ride-history-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ride-history table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  background: var(--white);
+  font-size: 13px;
+}
+.ride-history th,
+.ride-history td {
+  padding: 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.ride-history thead {
+  background: var(--surface-subtle);
+}
+.ride-history tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.ride-history tbody td:last-child {
+  text-transform: capitalize;
+}
+@media (max-width: 1100px) {
+  .ride-history-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

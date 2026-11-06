@@ -30,8 +30,9 @@ If a recent npm version requests installation-script approval, approve Electron 
 - The calendar shows one week at a time with previous/next controls, a today shortcut, and a link to the starter block. Add, reschedule, change, or remove a planned ride. Notes are saved with each ride.
 - An editable profile keeps rider preferences consistent across the app. Existing rides stay in place when a profile changes; overbooked weeks are flagged.
 - The library contains 60 original workouts across Endurance, Tempo, Sweet Spot, Threshold, VO2 Max and Recovery. Filter by zone and duration, or search names and training purpose. Results run shortest first, and filters stay selected when you return from a workout. Details show every interval, FTP percentages, optional watt targets and effort cues.
+- Devices connects a selected Bluetooth trainer and heart-rate source concurrently, showing live power, advertised cadence and heart rate. Readings stay in memory and go stale after five seconds. See [Bluetooth setup and hardware checks](docs/bluetooth.md) for KICKR/Garmin guidance, platform limits and supported standard services.
 
-Use **Command+1/2/3** on macOS or **Ctrl+1/2/3** on Windows/Linux for the calendar, library, and profile. Dialogs contain keyboard focus, close with Escape, and return focus to their opener. The desktop window supports resizing down to 900 by 650; the calendar scrolls horizontally when needed.
+Use **Command+1/2/3/4** on macOS or **Ctrl+1/2/3/4** on Windows/Linux for the calendar, library, profile and devices. Dialogs contain keyboard focus, close with Escape, and return focus to their opener. The desktop window supports resizing down to 900 by 650; the calendar scrolls horizontally when needed.
 
 The sidebar scrolls within compact windows so the rider-profile control stays reachable. Launching another instance with the same data directory brings the existing window forward and preserves unfinished edits. Quit the running app before switching between development and packaged builds.
 
@@ -82,7 +83,7 @@ TrainerRoad's public [workout profiles overview](https://www.trainerroad.com/blo
 
 ## Local data and privacy
 
-Desktop state is an atomically replaced `rider-state.json` file under Electron's per-user `userData` directory (normally `~/Library/Application Support/Dropped` on macOS). The renderer receives only `read` and `write` methods through a sandboxed, context-isolated preload bridge. It has no Node access. The app refuses external navigation, new windows, and permission requests.
+Desktop state is an atomically replaced `rider-state.json` file under Electron's per-user `userData` directory (normally `~/Library/Application Support/Dropped` on macOS). The sandboxed, context-isolated preload bridge exposes state `read`/`write` and bounded Bluetooth chooser methods. It has no Node access. The app refuses external navigation, new windows, frames and generic permission requests. Bluetooth requires an explicit selection through the trusted app's chooser; telemetry remains in renderer memory.
 
 An Electron single-instance lock gives each data directory one owning process. Saves are serialized within that process before replacing the file.
 
@@ -115,11 +116,11 @@ Runtime PNG/ICO files are copied to the package's `resources/icons/` directory, 
 
 The generated assets are committed, so normal builds need no image-processing tools. To regenerate them, use Python 3 with Pillow 11.3.0 and run `python3 scripts/generate-icons.py`. The script verifies the approved source hash before resizing; it preserves framing and colors without cropping or adding a background.
 
-`npm run test:package` builds into the separate `release/icon-check/` directory, verifies the macOS bundle icon or Windows executable icon resources, and launches an isolated packaged-app icon smoke test. It leaves other bundles and rider data untouched.
+`npm run test:package` builds into the separate `release/icon-check/` directory, verifies the macOS bundle icon and Bluetooth usage descriptions or Windows executable icon resources, and launches isolated packaged-app icon and simulated Bluetooth smoke tests. It leaves other bundles and rider data untouched.
 
 The Electron E2E suite launches the production build with isolated synthetic rider data. It checks offline behavior and persistence by closing and reopening the desktop process. See [the coverage matrix](docs/testing.md) for exact coverage, performance measurement definitions, and manual review limits.
 
-GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, checks TypeScript and Electron syntax, verifies formatting, runs domain tests, builds, and exercises Electron. Each platform also packages the app and runs the icon smoke test. Failure screenshots/traces, axe reports, and performance measurements stay in private Actions artifacts for seven days.
+GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, checks TypeScript and Electron syntax, verifies formatting, runs domain tests, builds, and exercises Electron. Each platform also packages the app and runs icon and simulated Bluetooth smoke tests. Failure screenshots/traces, axe reports, and performance measurements stay in private Actions artifacts for seven days.
 
 ## Structure
 

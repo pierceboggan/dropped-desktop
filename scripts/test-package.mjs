@@ -35,6 +35,17 @@ if (process.platform === 'darwin') {
     { encoding: 'utf8' },
   ).trim();
   assert.equal(path.extname(iconFile), '.icns');
+  for (const key of [
+    'NSBluetoothAlwaysUsageDescription',
+    'NSBluetoothPeripheralUsageDescription',
+  ]) {
+    const description = execFileSync(
+      'plutil',
+      ['-extract', key, 'raw', '-o', '-', path.join(contents, 'Info.plist')],
+      { encoding: 'utf8' },
+    ).trim();
+    assert.match(description, /trainer and heart-rate sensor/);
+  }
   assert.deepEqual(
     await readFile(path.join(contents, 'Resources', iconFile)),
     await readFile('assets/icons/icon.icns'),
@@ -69,7 +80,7 @@ const result = spawnSync(
     require.resolve('@playwright/test/cli'),
     'test',
     '--grep',
-    'app icon',
+    'app icon|Bluetooth',
     '--output',
     'test-results/packaged',
   ],
