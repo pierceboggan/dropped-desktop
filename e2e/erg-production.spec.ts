@@ -49,9 +49,14 @@ async function launch() {
       ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
       ...(process.env.DROPPED_EXECUTABLE ? [] : ['.']),
     ],
-    env: { ...env, DROPPED_DATA_DIR: dataDir, DROPPED_BACKGROUND_TESTS: '1' },
+    env: { ...env, DROPPED_DATA_DIR: dataDir },
   });
   page = await app.firstWindow();
+  expect(
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].isVisible(),
+    ),
+  ).toBe(process.env.DROPPED_BACKGROUND_TESTS !== '1');
   page.on('pageerror', (error) => errors.push(error.message));
   await page.exposeFunction(
     'testRequestBluetooth',
