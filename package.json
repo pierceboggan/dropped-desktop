@@ -14,7 +14,7 @@
     "build": "tsc -b && vite build",
     "start": "electron .",
     "typecheck": "tsc -b",
-    "check:electron": "node --check electron/main.cjs && node --check electron/preload.cjs",
+    "check:electron": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/bluetooth.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
@@ -39,6 +39,7 @@
     "@types/node": "^22.10.5",
     "@types/react": "^19.0.3",
     "@types/react-dom": "^19.0.2",
+    "@types/web-bluetooth": "^0.0.21",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^39.0.0",
     "electron-builder": "^26.0.12",
@@ -72,6 +73,10 @@
     "mac": {
       "icon": "assets/icons/icon.icns",
       "category": "public.app-category.healthcare-fitness",
+      "extendInfo": {
+        "NSBluetoothAlwaysUsageDescription": "Dropped connects to the trainer and heart-rate sensor you choose to display live readings.",
+        "NSBluetoothPeripheralUsageDescription": "Dropped connects to the trainer and heart-rate sensor you choose to display live readings."
+      },
       "identity": null
     },
     "win": {
