@@ -90,6 +90,9 @@ are recorded together, preserving consistent interval outcomes and positions.
 
 Bluetooth's monotonic measurement timestamps are translated with an explicit
 Unix/monotonic clock anchor. Fresh, stale and missing values stay distinct.
+Active and inactive durations are quantized separately to integer milliseconds,
+then summed for elapsed time. Sample observation times use the same quantized
+event clock, so fractional runtime ticks preserve ordering and duration bounds.
 Measured zero is valid. Disconnected sources produce missing readings; stale
 values stay in the local journal with their observation time.
 Heart rate comes exclusively from the selected heart-rate source; trainer

@@ -67,6 +67,7 @@ export class RecordingController {
   private header: RideHeader | null = null;
   private anchor = { unixMs: 0, monotonicMs: 0 };
   private elapsedBase = 0;
+  private inactiveMs = 0;
   private recovering = false;
   private preparing = false;
   private error: string | null = null;
@@ -163,6 +164,7 @@ export class RecordingController {
         monotonicMs: state.lastClock.monotonicMs,
       };
       this.elapsedBase = 0;
+      this.inactiveMs = 0;
       this.lastSampleElapsed = 0;
       this.recovering = false;
       this.header = {
@@ -220,6 +222,7 @@ export class RecordingController {
       monotonicMs: clock.monotonicMs,
     };
     this.elapsedBase = ride.elapsedMs;
+    this.inactiveMs = ride.elapsedMs - ride.activeMs;
     this.lastSampleElapsed = ride.elapsedMs;
     this.recovering = true;
     this.error = null;
@@ -248,6 +251,21 @@ export class RecordingController {
   flush = async () => {
     await this.recorder?.flush();
   };
+  private eventClock(rawElapsedMs: number, rawActiveMs: number) {
+    const activeMs = Math.round(rawActiveMs);
+    // Round disjoint durations so rounding a pause cannot make active time
+    // advance faster than elapsed time. Keep fractional boundary noise monotonic.
+    this.inactiveMs = Math.max(
+      this.inactiveMs,
+      Math.round(rawElapsedMs - rawActiveMs),
+    );
+    const elapsedMs = activeMs + this.inactiveMs;
+    return {
+      at: Math.round(this.anchor.unixMs + elapsedMs - this.elapsedBase),
+      elapsedMs,
+      activeMs,
+    };
+  }
   private checkpoint() {
     const state = this.player.getSnapshot();
     if (!state) return;
@@ -301,16 +319,11 @@ export class RecordingController {
         event.type === 'interval-ended' || event.type === 'ended'
           ? Math.max(0, point.wallTimeMs - event.wallTimeMs)
           : 0;
-      const elapsedMs =
+      const rawElapsedMs =
         this.elapsedBase +
-        Math.max(
-          0,
-          Math.round(point.monotonicMs - this.anchor.monotonicMs - backdate),
-        );
+        Math.max(0, point.monotonicMs - this.anchor.monotonicMs - backdate);
       const common = {
-        at: Math.round(this.anchor.unixMs + elapsedMs - this.elapsedBase),
-        elapsedMs,
-        activeMs: Math.round(event.activeElapsedMs),
+        ...this.eventClock(rawElapsedMs, event.activeElapsedMs),
         executionSequence: state.sequence,
       };
       if (event.type === 'paused') inputs.push({ ...common, type: 'pause' });
@@ -330,46 +343,45 @@ export class RecordingController {
           outcome: event.reason === 'completed' ? 'completed' : 'interrupted',
         });
     }
-    const elapsedMs =
+    const rawElapsedMs =
       this.elapsedBase +
-      Math.max(
-        0,
-        Math.round(state.lastClock.monotonicMs - this.anchor.monotonicMs),
-      );
+      Math.max(0, state.lastClock.monotonicMs - this.anchor.monotonicMs);
     if (
       !this.preparing &&
       !this.error &&
       state.status === 'running' &&
-      elapsedMs - this.lastSampleElapsed >= 1000
+      rawElapsedMs - this.lastSampleElapsed >= 1000
     ) {
       const devices = this.devices();
-      const at = Math.round(this.anchor.unixMs + elapsedMs - this.elapsedBase);
+      const clock = this.eventClock(rawElapsedMs, state.activeElapsedMs);
+      const sampleAnchor = {
+        unixMs: clock.at,
+        monotonicMs: state.lastClock.monotonicMs,
+      };
       inputs.push({
         type: 'sample',
-        at,
-        elapsedMs,
-        activeMs: Math.round(state.activeElapsedMs),
+        ...clock,
         executionSequence: state.sequence,
         power: readingAt(
           devices.trainer.power ?? null,
           devices.trainer.status === 'connected',
-          this.anchor,
+          sampleAnchor,
           state.lastClock.monotonicMs,
         ),
         cadence: readingAt(
           devices.trainer.cadence ?? null,
           devices.trainer.status === 'connected',
-          this.anchor,
+          sampleAnchor,
           state.lastClock.monotonicMs,
         ),
         heartRate: readingAt(
           devices.heartRate.heartRate ?? null,
           devices.heartRate.status === 'connected',
-          this.anchor,
+          sampleAnchor,
           state.lastClock.monotonicMs,
         ),
       });
-      this.lastSampleElapsed = elapsedMs;
+      this.lastSampleElapsed = rawElapsedMs;
     }
     this.previous = state;
     if (!inputs.length) return;
