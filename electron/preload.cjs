@@ -4,6 +4,13 @@ contextBridge.exposeInMainWorld(
   Object.freeze({
     read: () => ipcRenderer.invoke('state:read'),
     write: (data) => ipcRenderer.invoke('state:write', data),
+    rides: Object.freeze({
+      create: (header) => ipcRenderer.invoke('rides:create', header),
+      append: (id, events) => ipcRenderer.invoke('rides:append', id, events),
+      list: () => ipcRenderer.invoke('rides:list'),
+      read: (id) => ipcRenderer.invoke('rides:read', id),
+      exportFit: (id) => ipcRenderer.invoke('rides:export-fit', id),
+    }),
     bluetooth: Object.freeze({
       begin: () => ipcRenderer.invoke('bluetooth:begin'),
       choose: (id, deviceId) =>
