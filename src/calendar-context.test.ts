@@ -140,4 +140,28 @@ describe('plan-aware calendar integration', () => {
     });
     expect(scheduleConflict(state, addition)).toMatch(/Recovery and taper/);
   });
+
+  it('uses the applied block limits for preserved manual rides in a mixed calendar', () => {
+    const state = fixture();
+    state.sessions.push({
+      id: 'preserved',
+      date: '2026-11-10',
+      workoutId: 'endurance-30',
+      notes: 'Existing manual ride',
+      source: 'manual',
+    });
+    expect(sessionConflict(state, state.sessions[1])).toBeNull();
+    expect(
+      scheduleConflict(state, {
+        ...state.sessions[1],
+        workoutId: 'endurance-45',
+      }),
+    ).toBeNull();
+    expect(
+      scheduleConflict(state, {
+        ...state.sessions[1],
+        workoutId: 'endurance-75',
+      }),
+    ).toMatch(/plan limit/);
+  });
 });

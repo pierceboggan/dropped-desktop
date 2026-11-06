@@ -15,6 +15,9 @@ import {
   Leaf,
   MapPin,
   Mountain,
+  History as HistoryIcon,
+  Play,
+  Star,
   Plus,
   RefreshCw,
   Settings2,
@@ -26,7 +29,6 @@ import {
 } from 'lucide-react';
 import {
   addDays,
-  capacityWarning,
   CATEGORY_IDS,
   categoryRange,
   dateKey,
@@ -60,18 +62,59 @@ import {
 } from './components';
 import ProfileForm from './ProfileForm';
 import Devices, { useDevices } from './Devices';
+import History from './History';
+import PlanBuilder from './PlanBuilder';
+import WorkoutCustomization from './WorkoutCustomization';
+import PostWorkoutFeedback from './PostWorkoutFeedback';
+import TrainingAdjustments, {
+  adaptationContext,
+  type PersistRider,
+} from './TrainingAdjustments';
+import { saveEffortFeedback } from './adaptations';
+import type { RideFeedback } from './adaptationData';
+import { applyPlan } from './planning';
+import {
+  scheduleConflict,
+  sessionConflict,
+  weekBudget,
+} from './calendar-context';
+import {
+  duplicateWorkout,
+  resolveSessionWorkout,
+  savePersonalWorkout,
+  snapshotWorkout,
+  toggleFavorite,
+  type PersonalWorkout,
+} from './personal-workouts';
+import { usePlayer } from './player/usePlayer';
+import { useRideRecording } from './player/useRideRecording';
+import { WorkoutPlayer } from './player/WorkoutPlayer';
+import { formatClock, playerMetric } from './player/presentation';
+import { STALE_MS } from './bluetooth/protocol';
+import type { RideSummary } from './recording/types';
+import './integration.css';
 
-type Page = 'calendar' | 'library' | 'profile' | 'devices';
+type Page =
+  | 'calendar'
+  | 'library'
+  | 'profile'
+  | 'devices'
+  | 'player'
+  | 'history'
+  | 'builder'
+  | 'adjustments';
 type Detail = { workoutId: string; sessionId?: string };
 type LibraryFilters = {
   category: 'all' | WorkoutCategory;
   query: string;
   duration: 'all' | 'short' | 'medium' | 'long';
+  collection: 'all' | 'personal' | 'favorites';
 };
 const defaultLibraryFilters: LibraryFilters = {
   category: 'all',
   query: '',
   duration: 'all',
+  collection: 'all',
 };
 const shortDate = (date: string) =>
   parseDate(date).toLocaleDateString(undefined, {
@@ -85,9 +128,21 @@ const fullDate = (date: string) =>
     day: 'numeric',
   });
 const shortcutModifier = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl+';
+const pageTitles: Record<Page, string> = {
+  calendar: 'Calendar',
+  library: 'Workout library',
+  profile: 'Rider profile',
+  devices: 'Devices',
+  player: 'Workout player',
+  history: 'Ride history',
+  builder: 'Build a training plan',
+  adjustments: 'Training adjustments',
+};
 
 export default function App() {
   const devices = useDevices();
+  const player = usePlayer();
+  const recording = useRideRecording(player.controller, devices.controller);
   const [state, setState] = useState<RiderState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -103,9 +158,13 @@ export default function App() {
     workoutId?: string;
   } | null>(null);
   const [rebuild, setRebuild] = useState(false);
+  const [customization, setCustomization] = useState<{
+    initial: PersonalWorkout | null;
+  } | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const saveLock = useRef(false);
+  const currentState = useRef<RiderState | null>(null);
   const content = useRef<HTMLElement>(null);
 
   async function load() {
@@ -113,6 +172,7 @@ export default function App() {
     setLoadError('');
     try {
       const saved = await loadState();
+      currentState.current = saved;
       setState(saved);
       if (saved) setWeek(monday(saved.planStart));
     } catch (cause) {
@@ -161,26 +221,100 @@ export default function App() {
     window.addEventListener('keydown', navigate);
     return () => window.removeEventListener('keydown', navigate);
   }, []);
-  async function persist(next: RiderState, notice: string) {
+  const persist: PersistRider = async (update, notice) => {
     if (saveLock.current)
       throw new Error('A save is already in progress. Try again in a moment.');
     saveLock.current = true;
     setBusy(true);
     setError('');
     try {
+      const current = currentState.current;
+      if (typeof update === 'function' && !current)
+        throw new Error(
+          'Your rider profile must finish loading before saving.',
+        );
+      const next =
+        typeof update === 'function' ? await update(current!) : update;
       await saveState(next);
+      currentState.current = next;
       setState(next);
       setMessage(notice);
     } finally {
       saveLock.current = false;
       setBusy(false);
     }
-  }
+  };
   function go(next: Page) {
     setPage(next);
     setDetail(null);
     setEditProfile(false);
     setError('');
+  }
+  async function startWorkout(workout: Workout, session?: RideSession) {
+    try {
+      setError('');
+      if (recording.controller)
+        await recording.controller.start(
+          workout,
+          currentState.current?.profile.ftp ?? null,
+          session,
+        );
+      else
+        player.controller.start(
+          workout,
+          currentState.current?.profile.ftp ?? null,
+          session,
+        );
+      go('player');
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : 'The workout could not start.',
+      );
+    }
+  }
+  async function restoreRide(ride: RideSummary) {
+    if (!recording.controller || !recording.api)
+      throw new Error(
+        'Workout recovery requires the desktop recording bridge.',
+      );
+    const saved = await recording.api.read(ride.id);
+    recording.controller.restore(saved);
+    go('player');
+  }
+  function feedbackFor(ride: RideSummary) {
+    if (
+      !state ||
+      !recording.api ||
+      ride.outcome === null ||
+      ride.recoverable ||
+      ride.activeMs <= 0
+    )
+      return null;
+    const api = recording.api;
+    return (
+      <PostWorkoutFeedback
+        key={`${ride.id}:${ride.lastSeq}`}
+        rideId={ride.id}
+        rideRevision={ride.lastSeq}
+        initial={state.effortFeedback.find(
+          (entry): entry is RideFeedback =>
+            entry.kind === 'ride' && entry.rideId === ride.id,
+        )}
+        busy={busy}
+        onSave={async (feedback) => {
+          await persist(
+            async (current) => ({
+              ...current,
+              effortFeedback: saveEffortFeedback(
+                adaptationContext(current, await api.list(), null),
+                feedback,
+              ),
+            }),
+            'Effort feedback saved.',
+          );
+        }}
+      />
+    );
   }
   if (loading)
     return (
@@ -226,7 +360,7 @@ export default function App() {
     (session) => monday(session.date) === week,
   );
   const workingMinutes = weekSessions.reduce((sum, session) => {
-    const workout = workoutById(session.workoutId);
+    const workout = resolveSessionWorkout(session);
     return (
       sum +
       workout.blocks
@@ -243,8 +377,17 @@ export default function App() {
   const viewWorkout = (session: RideSession) =>
     setDetail({ workoutId: session.workoutId, sessionId: session.id });
   const issues = weekSessions.filter((session) =>
-    capacityWarning(state.profile, state.sessions, session),
+    sessionConflict(state, session),
   );
+  const budget = weekBudget(state, week);
+  const selectedWorkout = detail
+    ? selectedSession
+      ? resolveSessionWorkout(selectedSession)
+      : workoutById(detail.workoutId, state.personalWorkouts)
+    : null;
+  const runtime = player.state;
+  const active = runtime !== null && runtime.status !== 'ended';
+  const snapshot = devices.snapshot;
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -253,6 +396,16 @@ export default function App() {
         </div>
         <div className="workspace-label">YOUR TRAINING SPACE</div>
         <nav aria-label="Main navigation">
+          {runtime && (
+            <button
+              className={page === 'player' ? 'active' : ''}
+              onClick={() => go('player')}
+              aria-current={page === 'player' ? 'page' : undefined}
+            >
+              <Play size={19} />
+              Workout player
+            </button>
+          )}
           <button
             className={page === 'calendar' ? 'active' : ''}
             onClick={() => go('calendar')}
@@ -278,6 +431,20 @@ export default function App() {
             <UserRound size={19} />
             Rider profile
             <span className="nav-shortcut">{shortcutModifier}3</span>
+          </button>
+          <button
+            className={page === 'history' ? 'active' : ''}
+            onClick={() => go('history')}
+            aria-current={page === 'history' ? 'page' : undefined}
+          >
+            <HistoryIcon size={19} /> Ride history
+          </button>
+          <button
+            className={page === 'adjustments' ? 'active' : ''}
+            onClick={() => go('adjustments')}
+            aria-current={page === 'adjustments' ? 'page' : undefined}
+          >
+            <Target size={19} /> Training adjustments
           </button>
           <button
             className={page === 'devices' ? 'active' : ''}
@@ -330,17 +497,7 @@ export default function App() {
           <div>
             <span>Dropped</span>
             <ChevronRight size={13} />
-            <strong>
-              {detail
-                ? 'Workout details'
-                : page === 'calendar'
-                  ? 'Calendar'
-                  : page === 'library'
-                    ? 'Workout library'
-                    : page === 'devices'
-                      ? 'Devices'
-                      : 'Rider profile'}
-            </strong>
+            <strong>{detail ? 'Workout details' : pageTitles[page]}</strong>
           </div>
           <span className="local-status">
             <ShieldCheck size={14} />
@@ -348,6 +505,41 @@ export default function App() {
           </span>
         </header>
         <main className="main-content" ref={content} tabIndex={-1}>
+          {active && page !== 'player' && (
+            <div className="active-workout-bar">
+              <span>
+                {runtime.snapshot.workout.name} · {runtime.status} ·{' '}
+                {formatClock(runtime.activeElapsedMs)} active
+              </span>
+              <button
+                className="button secondary small"
+                onClick={() => go('player')}
+              >
+                Return to workout
+              </button>
+            </div>
+          )}
+          {recording.status?.error && (
+            <div className="error-banner" role="alert">
+              <span>Recording paused: {recording.status.error}</span>
+              <button
+                className="button secondary"
+                onClick={() => {
+                  void recording.controller
+                    ?.retry()
+                    .catch((cause) =>
+                      setError(
+                        cause instanceof Error
+                          ? cause.message
+                          : 'The recording could not be saved.',
+                      ),
+                    );
+                }}
+              >
+                Retry recording save
+              </button>
+            </div>
+          )}
           {error && (
             <div className="error-banner" role="alert">
               {error}
@@ -360,14 +552,46 @@ export default function App() {
               </button>
             </div>
           )}
-          {detail ? (
+          {detail && selectedWorkout ? (
             <WorkoutDetail
-              workout={workoutById(
-                selectedSession?.workoutId ?? detail.workoutId,
-              )}
+              workout={selectedWorkout}
               session={selectedSession}
               profile={state.profile}
               onBack={() => setDetail(null)}
+              onStart={() =>
+                void startWorkout(selectedWorkout, selectedSession)
+              }
+              startDisabled={active || Boolean(recording.status?.preparing)}
+              onDuplicate={() =>
+                setCustomization({ initial: duplicateWorkout(selectedWorkout) })
+              }
+              onEdit={
+                !selectedSession &&
+                state.personalWorkouts.some(
+                  (workout) => workout.id === selectedWorkout.id,
+                )
+                  ? () =>
+                      setCustomization({
+                        initial: state.personalWorkouts.find(
+                          (workout) => workout.id === selectedWorkout.id,
+                        )!,
+                      })
+                  : undefined
+              }
+              favorite={state.favoriteWorkoutIds.includes(selectedWorkout.id)}
+              onFavorite={async () => {
+                await persist(
+                  (current) => ({
+                    ...current,
+                    favoriteWorkoutIds: toggleFavorite(
+                      current.favoriteWorkoutIds,
+                      selectedWorkout.id,
+                      current.personalWorkouts,
+                    ),
+                  }),
+                  'Favorites updated.',
+                );
+              }}
               onSchedule={() =>
                 setEditor({
                   date:
@@ -381,12 +605,12 @@ export default function App() {
                 selectedSession
                   ? async () => {
                       await persist(
-                        {
-                          ...state,
-                          sessions: state.sessions.filter(
+                        (current) => ({
+                          ...current,
+                          sessions: current.sessions.filter(
                             (session) => session.id !== selectedSession.id,
                           ),
-                        },
+                        }),
                         'Ride removed from your calendar.',
                       );
                       setDetail(null);
@@ -395,6 +619,113 @@ export default function App() {
               }
               busy={busy}
             />
+          ) : page === 'player' && runtime ? (
+            <WorkoutPlayer
+              state={runtime}
+              onCommand={
+                recording.controller?.command ?? player.controller.dispatch
+              }
+              onDevices={() => go('devices')}
+              telemetry={{
+                power: playerMetric(
+                  snapshot.trainer.status === 'connected',
+                  snapshot.trainer.power,
+                  snapshot.now,
+                  STALE_MS,
+                ),
+                cadence: playerMetric(
+                  snapshot.trainer.status === 'connected',
+                  snapshot.trainer.cadence,
+                  snapshot.now,
+                  STALE_MS,
+                ),
+                heartRate: playerMetric(
+                  snapshot.heartRate.status === 'connected',
+                  snapshot.heartRate.heartRate,
+                  snapshot.now,
+                  STALE_MS,
+                ),
+              }}
+            >
+              {recording.api ? (
+                <p className="recording-status" role="status">
+                  {recording.status?.preparing
+                    ? 'Preparing a durable recording...'
+                    : recording.status?.recording?.pending
+                      ? `${recording.status.recording.pending} updates waiting to save. Keep the app open.`
+                      : 'Recording saved on this device.'}
+                </p>
+              ) : (
+                <p className="player-notice">
+                  Practice timer only. Ride recording and recovery require the
+                  desktop app.
+                </p>
+              )}
+              {runtime.status === 'ended' &&
+                recording.status?.recording?.summary.outcome &&
+                !recording.status.recording.pending &&
+                feedbackFor(recording.status.recording.summary)}
+            </WorkoutPlayer>
+          ) : page === 'history' ? (
+            recording.api ? (
+              <History
+                api={recording.api}
+                onResume={restoreRide}
+                activeRideId={active ? runtime.id : undefined}
+                renderFeedback={feedbackFor}
+              />
+            ) : (
+              <div className="page-heading">
+                <div>
+                  <h1>Ride history</h1>
+                  <p>
+                    Recording, recovery and FIT export are available in the
+                    desktop app.
+                  </p>
+                </div>
+              </div>
+            )
+          ) : page === 'builder' ? (
+            <PlanBuilder
+              profile={state.profile}
+              sessions={state.sessions}
+              onCancel={() => go('calendar')}
+              onApply={async (preview) => {
+                await persist((current) => {
+                  const result = applyPlan(preview, current.sessions);
+                  const next = {
+                    ...current,
+                    sessions: result.sessions,
+                    trainingPlans: [...current.trainingPlans, result.plan],
+                  };
+                  for (const ride of next.sessions.filter((ride) =>
+                    result.plan.sessionIds.includes(ride.id),
+                  )) {
+                    const conflict = scheduleConflict(next, ride);
+                    if (conflict) throw new Error(conflict);
+                  }
+                  return next;
+                }, 'Training plan added to your calendar.');
+                setWeek(preview.input.startDate);
+                go('calendar');
+              }}
+            />
+          ) : page === 'adjustments' ? (
+            recording.api ? (
+              <TrainingAdjustments
+                state={state}
+                api={recording.api}
+                persist={persist}
+                busy={busy}
+              />
+            ) : (
+              <div className="page-heading">
+                <div>
+                  <h1>Training adjustments</h1>
+                  <p>Open the desktop app to review saved ride evidence.</p>
+                </div>
+              </div>
+            )
           ) : page === 'devices' ? (
             <Devices devices={devices} />
           ) : page === 'calendar' ? (
@@ -407,18 +738,28 @@ export default function App() {
                     .
                   </p>
                 </div>
-                <button
-                  className="button primary"
-                  onClick={() =>
-                    setEditor({
-                      date:
-                        week > dateKey(new Date()) ? week : dateKey(new Date()),
-                    })
-                  }
-                >
-                  <Plus size={17} />
-                  Schedule a ride
-                </button>
+                <div className="integration-actions">
+                  <button
+                    className="button secondary"
+                    onClick={() => go('builder')}
+                  >
+                    Build a plan
+                  </button>
+                  <button
+                    className="button primary"
+                    onClick={() =>
+                      setEditor({
+                        date:
+                          week > dateKey(new Date())
+                            ? week
+                            : dateKey(new Date()),
+                      })
+                    }
+                  >
+                    <Plus size={17} />
+                    Schedule a ride
+                  </button>
+                </div>
               </div>
               <div className="plan-banner">
                 <div className="plan-banner-icon">
@@ -492,7 +833,7 @@ export default function App() {
                   <span>
                     <Clock3 size={15} />
                     <strong>{formatMinutes(total)}</strong> of{' '}
-                    {state.profile.weeklyHours}h available
+                    {formatMinutes(budget)} available
                   </span>
                   <div
                     className="week-budget"
@@ -500,14 +841,11 @@ export default function App() {
                     aria-label="Weekly time used"
                     aria-valuenow={total}
                     aria-valuemin={0}
-                    aria-valuemax={Math.max(
-                      total,
-                      state.profile.weeklyHours * 60,
-                    )}
+                    aria-valuemax={Math.max(total, budget)}
                   >
                     <span
                       style={{
-                        width: `${Math.min(100, (total / (state.profile.weeklyHours * 60)) * 100)}%`,
+                        width: `${budget > 0 ? Math.min(100, (total / budget) * 100) : 0}%`,
                       }}
                     />
                   </div>
@@ -540,7 +878,7 @@ export default function App() {
                           {sessions.map((session) => (
                             <WorkoutTile
                               key={session.id}
-                              workout={workoutById(session.workoutId)}
+                              workout={resolveSessionWorkout(session)}
                               source={session.source}
                               onClick={() => viewWorkout(session)}
                             />
@@ -658,16 +996,16 @@ export default function App() {
                       <span>
                         <small>{fullDate(nextSession.date)}</small>
                         <strong>
-                          {workoutById(nextSession.workoutId).name}
+                          {resolveSessionWorkout(nextSession).name}
                         </strong>
                         <span>
                           {formatMinutes(
-                            duration(workoutById(nextSession.workoutId)),
+                            duration(resolveSessionWorkout(nextSession)),
                           )}{' '}
                           ·{' '}
                           {
                             WORKOUT_CATEGORIES[
-                              workoutById(nextSession.workoutId).category
+                              resolveSessionWorkout(nextSession).category
                             ].label
                           }
                         </span>
@@ -691,6 +1029,10 @@ export default function App() {
             </>
           ) : page === 'library' ? (
             <Library
+              allWorkouts={[...WORKOUTS, ...state.personalWorkouts]}
+              personalIds={state.personalWorkouts.map((workout) => workout.id)}
+              favoriteIds={state.favoriteWorkoutIds}
+              onImport={() => setCustomization({ initial: null })}
               filters={libraryFilters}
               onFilter={setLibraryFilters}
               onOpen={(workout) => setDetail({ workoutId: workout.id })}
@@ -720,7 +1062,7 @@ export default function App() {
                     onCancel={() => setEditProfile(false)}
                     onSave={async (profile) => {
                       await persist(
-                        { ...state, profile },
+                        (current) => ({ ...current, profile }),
                         'Profile saved on this device.',
                       );
                       setEditProfile(false);
@@ -735,6 +1077,28 @@ export default function App() {
         </main>
       </div>
       {message && <SaveMessage>{message}</SaveMessage>}
+      {customization && (
+        <WorkoutCustomization
+          initial={customization.initial}
+          busy={busy}
+          onClose={() => setCustomization(null)}
+          onSave={async (draft) => {
+            await persist(
+              (current) => ({
+                ...current,
+                personalWorkouts: savePersonalWorkout(
+                  current.personalWorkouts,
+                  draft,
+                ),
+              }),
+              'Personal workout saved.',
+            );
+            setCustomization(null);
+            go('library');
+            setDetail({ workoutId: draft.id });
+          }}
+        />
+      )}
       {editor && (
         <ScheduleEditor
           state={state}
@@ -743,12 +1107,18 @@ export default function App() {
           onClose={() => setEditor(null)}
           onSave={async (ride) => {
             await persist(
-              {
-                ...state,
-                sessions: [
-                  ...state.sessions.filter((session) => session.id !== ride.id),
-                  ride,
-                ].sort((a, b) => a.date.localeCompare(b.date)),
+              (current) => {
+                const conflict = scheduleConflict(current, ride);
+                if (conflict) throw new Error(conflict);
+                return {
+                  ...current,
+                  sessions: [
+                    ...current.sessions.filter(
+                      (session) => session.id !== ride.id,
+                    ),
+                    ride,
+                  ].sort((a, b) => a.date.localeCompare(b.date)),
+                };
               },
               editor.session ? 'Ride updated.' : 'Ride added to your calendar.',
             );
@@ -780,9 +1150,16 @@ export default function App() {
               disabled={busy}
               onClick={async () => {
                 try {
-                  const next = generatePlan(state.profile);
-                  await persist(next, 'Your starter block has been rebuilt.');
-                  setWeek(next.planStart);
+                  await persist((current) => {
+                    const starter = generatePlan(current.profile);
+                    return {
+                      ...current,
+                      sessions: starter.sessions,
+                      planStart: starter.planStart,
+                      trainingPlans: [],
+                    };
+                  }, 'Your starter block has been rebuilt.');
+                  setWeek(currentState.current!.planStart);
                   setRebuild(false);
                 } catch (cause) {
                   setError(
@@ -822,28 +1199,43 @@ function RouteMark() {
   );
 }
 function Library({
+  allWorkouts,
+  personalIds,
+  favoriteIds,
+  onImport,
   filters,
   onFilter,
   onOpen,
 }: {
+  allWorkouts: Workout[];
+  personalIds: string[];
+  favoriteIds: string[];
+  onImport: () => void;
   filters: LibraryFilters;
   onFilter: (filters: LibraryFilters) => void;
   onOpen: (workout: Workout) => void;
 }) {
   const query = filters.query.trim().toLowerCase();
-  const workouts = WORKOUTS.filter((workout) => {
-    const minutes = duration(workout);
-    return (
-      (filters.category === 'all' || workout.category === filters.category) &&
-      `${workout.name} ${workout.description} ${WORKOUT_CATEGORIES[workout.category].label}`
-        .toLowerCase()
-        .includes(query) &&
-      (filters.duration === 'all' ||
-        (filters.duration === 'short' && minutes <= 45) ||
-        (filters.duration === 'medium' && minutes > 45 && minutes <= 60) ||
-        (filters.duration === 'long' && minutes > 60))
-    );
-  }).sort((a, b) => duration(a) - duration(b));
+  const workouts = allWorkouts
+    .filter((workout) => {
+      const minutes = duration(workout);
+      return (
+        (filters.category === 'all' || workout.category === filters.category) &&
+        (filters.collection === 'all' ||
+          (filters.collection === 'personal' &&
+            personalIds.includes(workout.id)) ||
+          (filters.collection === 'favorites' &&
+            favoriteIds.includes(workout.id))) &&
+        `${workout.name} ${workout.description} ${WORKOUT_CATEGORIES[workout.category].label}`
+          .toLowerCase()
+          .includes(query) &&
+        (filters.duration === 'all' ||
+          (filters.duration === 'short' && minutes <= 45) ||
+          (filters.duration === 'medium' && minutes > 45 && minutes <= 60) ||
+          (filters.duration === 'long' && minutes > 60))
+      );
+    })
+    .sort((a, b) => duration(a) - duration(b));
   const category =
     filters.category === 'all' ? null : WORKOUT_CATEGORIES[filters.category];
   return (
@@ -853,9 +1245,34 @@ function Library({
           <h1>Find your next ride.</h1>
           <p>A little structure for whatever road you choose.</p>
         </div>
-        <span className="subtle-badge">{WORKOUTS.length} workouts</span>
+        <div className="integration-actions">
+          <span className="subtle-badge">{allWorkouts.length} workouts</span>
+          <button className="button secondary" onClick={onImport}>
+            Import ZWO
+          </button>
+        </div>
       </div>
       <div className="library-controls">
+        <div
+          className="filter-tabs"
+          role="group"
+          aria-label="Workout collection"
+        >
+          {(['all', 'personal', 'favorites'] as const).map((collection) => (
+            <button
+              key={collection}
+              className={filters.collection === collection ? 'selected' : ''}
+              aria-pressed={filters.collection === collection}
+              onClick={() => onFilter({ ...filters, collection })}
+            >
+              {collection === 'all'
+                ? 'Entire library'
+                : collection === 'personal'
+                  ? 'Personal'
+                  : 'Favorites'}
+            </button>
+          ))}
+        </div>
         <div
           className="filter-tabs"
           role="group"
@@ -871,8 +1288,8 @@ function Library({
               {item === 'all' ? 'All workouts' : WORKOUT_CATEGORIES[item].label}{' '}
               <span>
                 {item === 'all'
-                  ? WORKOUTS.length
-                  : WORKOUTS.filter((workout) => workout.category === item)
+                  ? allWorkouts.length
+                  : allWorkouts.filter((workout) => workout.category === item)
                       .length}
               </span>
             </button>
@@ -932,6 +1349,7 @@ function Library({
           shown <span>· Shortest first</span>
         </p>
         {(filters.category !== 'all' ||
+          filters.collection !== 'all' ||
           filters.query ||
           filters.duration !== 'all') && (
           <button
@@ -1098,6 +1516,12 @@ function WorkoutDetail({
   onBack,
   onSchedule,
   onRemove,
+  onStart,
+  startDisabled,
+  onDuplicate,
+  onEdit,
+  onFavorite,
+  favorite,
   busy,
 }: {
   workout: Workout;
@@ -1106,6 +1530,12 @@ function WorkoutDetail({
   onBack: () => void;
   onSchedule: () => void;
   onRemove?: () => Promise<void>;
+  onStart: () => void;
+  startDisabled: boolean;
+  onDuplicate: () => void;
+  onEdit?: () => void;
+  onFavorite: () => Promise<void>;
+  favorite: boolean;
   busy: boolean;
 }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -1122,11 +1552,58 @@ function WorkoutDetail({
           <h1>{workout.name}</h1>
           <p>{workout.description}</p>
         </div>
-        <button className="button primary" onClick={onSchedule}>
-          {session ? <Settings2 size={17} /> : <Plus size={17} />}
-          {session ? 'Edit scheduled ride' : 'Schedule this ride'}
-        </button>
+        <div className="integration-actions">
+          <button
+            className="button primary"
+            onClick={onStart}
+            disabled={startDisabled}
+          >
+            <Play size={17} />
+            Start workout
+          </button>
+          <button className="button secondary" onClick={onSchedule}>
+            {session ? <Settings2 size={17} /> : <Plus size={17} />}
+            {session ? 'Edit scheduled ride' : 'Schedule this ride'}
+          </button>
+        </div>
       </div>
+      <div className="integration-actions">
+        <button
+          className="button secondary"
+          disabled={busy}
+          onClick={() => {
+            void onFavorite().catch((cause) =>
+              setError(
+                cause instanceof Error
+                  ? cause.message
+                  : 'Favorites could not be saved.',
+              ),
+            );
+          }}
+          aria-pressed={favorite}
+        >
+          <Star size={17} />
+          {favorite ? 'Remove favorite' : 'Add favorite'}
+        </button>
+        <button className="button secondary" onClick={onDuplicate}>
+          Duplicate workout
+        </button>
+        {onEdit && (
+          <button className="button secondary" onClick={onEdit}>
+            Edit personal workout
+          </button>
+        )}
+      </div>
+      {startDisabled && (
+        <p className="inline-note">
+          Finish or cancel the active workout before starting another.
+        </p>
+      )}
+      {error && !confirmRemove && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="workout-meta">
         <span>
           <Clock3 size={18} />
@@ -1296,7 +1773,13 @@ function ScheduleEditor({
   const [date, setDate] = useState(initial.date);
   const [notes, setNotes] = useState(initial.session?.notes ?? '');
   const [error, setError] = useState('');
-  const workout = workoutById(workoutId);
+  const samePrescription = initial.session?.workoutId === workoutId;
+  const workout = samePrescription
+    ? resolveSessionWorkout(initial.session!)
+    : workoutById(workoutId, state.personalWorkouts);
+  const choices = [...WORKOUTS, ...state.personalWorkouts].map((item) =>
+    samePrescription && item.id === workoutId ? workout : item,
+  );
   return (
     <Modal
       title={initial.session ? 'Edit your ride' : 'Make room for a ride'}
@@ -1312,16 +1795,15 @@ function ScheduleEditor({
             date,
             notes,
             source: initial.session?.source ?? 'manual',
+            workoutSnapshot: samePrescription
+              ? initial.session?.workoutSnapshot
+              : snapshotWorkout(workout),
           });
           if (!result.success) {
             setError(result.error.issues[0].message);
             return;
           }
-          const warning = capacityWarning(
-            state.profile,
-            state.sessions,
-            result.data,
-          );
+          const warning = scheduleConflict(state, result.data);
           if (warning) {
             setError(warning);
             return;
@@ -1350,7 +1832,8 @@ function ScheduleEditor({
                 key={category}
                 label={WORKOUT_CATEGORIES[category].label}
               >
-                {WORKOUTS.filter((item) => item.category === category)
+                {choices
+                  .filter((item) => item.category === category)
                   .sort((a, b) => duration(a) - duration(b))
                   .map((item) => (
                     <option key={item.id} value={item.id}>
@@ -1386,8 +1869,8 @@ function ScheduleEditor({
           />
         </label>
         <p className="inline-note">
-          Rides stay within the daily availability and weekly limit in your
-          profile.
+          Rides stay within their saved plan limits and the combined calendar.
+          Rides outside a plan use your profile availability.
         </p>
         {error && (
           <p className="form-error" role="alert">
