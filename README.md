@@ -47,6 +47,22 @@ Starter plans continue to use only the original six Endurance and two Tempo pres
 
 Scheduling rejects rides that exceed the current daily or weekly limit. Update the profile to change a limit. **Rebuild starter plan** asks for confirmation before replacing the entire calendar, including custom rides and notes.
 
+## Plan builder modules
+
+`PlanBuilder` supplies a separate create, preview and explicit-apply flow. Its production navigation and atomic storage integration belong to the coordinated player/storage changes. The existing onboarding generator and rebuild action retain their original behavior.
+
+The builder accepts a Monday start, a 4/8/12-week block, daily minute limits and a weekly ceiling from 0.5 to 15 hours. Riders enter their recent average hours separately. An optional event must fit within the chosen block and allow at least four calendar weeks; a distance or climbing goal is required. Event preparation ends before the event, with lighter weeks wherever the final seven days fall. Event duration, terrain and readiness require the rider's judgment.
+
+Mostly easy is available to every experience level. New/returning riders and consistency goals receive easy riding throughout. Sweet-spot focus needs three riding days, three available hours and two recent hours. Polarized needs an experienced rider with four riding days, five available hours and four recent hours. Focused styles schedule at most one demanding day per build week. Every tempo-or-harder block counts as demanding, including a saved personal prescription.
+
+Weekly volume starts from recent riding, with a 60-minute starting allowance for riders coming from zero, bounded by available time. New riders also have a two-hour initial ceiling. Subsequent build weeks add at most the greater of 15 minutes or 10% of the preceding build week's scheduled time. Every fourth week uses at most 65% of that time; a new cycle resumes the preceding build volume. Library granularity can leave unused time or a full rest week. New riders' individual rides start at 45 minutes and are capped at 60 minutes later in the block; regular and experienced riders have 120- and 150-minute single-ride ceilings.
+
+The planner preserves all existing rides and avoids their occupied dates. Existing rides count toward daily and weekly limits. A conflicting ride blocks the preview with an explanation. Demanding work requires two clear calendar days around other demanding rides, including across block boundaries. An unfillable focused session becomes easy riding with a visible warning. Applying a plan rechecks the full calendar fingerprint, regenerates the proposed additions and rejects altered or stale previews.
+
+`src/planning-schema.ts` owns the dependency-free `PlanInput`, `PlanWeek` and `AppliedPlan` schemas. The storage owner persists `trainingPlans` with the appended sessions in one save. `AppliedPlan.sessionIds` supplies provenance while the legacy session `source` stays `manual`; `weeks` preserves each phase and volume ceiling. Saved profile preferences remain unchanged. Calendar warnings and accepted adaptations for member sessions should use `planSessionConflict` with the saved plan limits. The helper resolves saved workout snapshots through `resolveSessionWorkout`.
+
+These dose and eligibility rules are conservative product choices. The [2024 systematic review of intensity distributions](https://pmc.ncbi.nlm.nih.gov/articles/PMC11329428/) reports a small VO2peak benefit for polarized training across 17 studies, clearest in highly trained athletes and shorter interventions; time-trial results were similar across distributions. Its physiological zones differ from FTP categories. The review does not validate this planner or establish sweet spot as universally optimal. Medical readiness and individual recovery remain outside the builder's assessment.
+
 ## Workout library
 
 | Category   | Workouts | Main-work guide                           |

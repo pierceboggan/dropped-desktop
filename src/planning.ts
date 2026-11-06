@@ -137,6 +137,8 @@ export function planSessionConflict(
   candidate: RideSession,
   week: PlanWeek,
 ): string | null {
+  const suitability = styleConflict(input);
+  if (suitability) return suitability;
   if (
     monday(candidate.date) !== week.startDate ||
     candidate.date < input.startDate ||
