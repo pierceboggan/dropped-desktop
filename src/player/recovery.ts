@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   profileSchema,
-  sessionSchema,
+  scheduledSessionSchema,
   WORKOUT_CATEGORIES,
   type WorkoutCategory,
 } from '../domain';
@@ -35,9 +35,7 @@ const recoverySchema = z
     snapshot: z
       .object({
         ftp: profileSchema.shape.ftp,
-        scheduled: sessionSchema
-          .pick({ id: true, date: true, notes: true, source: true })
-          .nullable(),
+        scheduled: scheduledSessionSchema.nullable(),
         workout: z
           .object({
             id: z.string().min(1),

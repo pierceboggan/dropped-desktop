@@ -232,7 +232,15 @@ describe('workout catalogue', () => {
         source: 'manual',
       })),
     };
-    expect(stateSchema.parse(saved)).toEqual(saved);
+    expect(stateSchema.parse(saved)).toEqual({
+      ...saved,
+      version: 2,
+      personalWorkouts: [],
+      favoriteWorkoutIds: [],
+      trainingPlans: [],
+      effortFeedback: [],
+      adaptationReceipts: [],
+    });
   });
 });
 
