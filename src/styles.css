@@ -36,6 +36,15 @@
   --tempo-hover: #f6e6cc;
   --recovery: #738196;
   --recovery-surface: #f0f2f5;
+  --sweet-spot: #397d78;
+  --sweet-spot-ink: #28605b;
+  --sweet-spot-surface: #eaf4f1;
+  --threshold: #8062a6;
+  --threshold-ink: #634483;
+  --threshold-surface: #f1edf7;
+  --vo2: #b24e4b;
+  --vo2-ink: #873b40;
+  --vo2-surface: #f9eeed;
   --destructive: #953f35;
   --destructive-hover: #7b342c;
   --error-ink: #8a3932;
@@ -695,6 +704,25 @@ svg {
   border-color: var(--line);
   color: var(--muted);
 }
+.sweet-spot {
+  --zone-color: var(--sweet-spot);
+  --zone-ink: var(--sweet-spot-ink);
+  --zone-surface: var(--sweet-spot-surface);
+}
+.threshold {
+  --zone-color: var(--threshold);
+  --zone-ink: var(--threshold-ink);
+  --zone-surface: var(--threshold-surface);
+}
+.vo2 {
+  --zone-color: var(--vo2);
+  --zone-ink: var(--vo2-ink);
+  --zone-surface: var(--vo2-surface);
+}
+.workout-tile:is(.sweet-spot, .threshold, .vo2) {
+  color: var(--zone-ink);
+  background: var(--zone-surface);
+}
 .workout-tile:hover {
   border-color: var(--selection-border);
   background: var(--surface-hover);
@@ -758,10 +786,16 @@ svg {
 .chart-block.recovery {
   fill: var(--recovery);
 }
+.chart-block:is(.sweet-spot, .threshold, .vo2) {
+  fill: var(--zone-color);
+}
 .chart-grid {
   stroke: var(--line);
   stroke-width: 1;
   stroke-dasharray: 4 5;
+}
+.chart-grid.ftp-line {
+  stroke: var(--control-border);
 }
 .chart-tick {
   fill: var(--muted);
@@ -814,6 +848,7 @@ svg {
 }
 .calendar-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 17px;
   margin-top: 13px;
   font-size: 10px;
@@ -842,6 +877,10 @@ i.tempo {
 }
 i.recovery {
   background: var(--recovery);
+}
+i:is(.sweet-spot, .threshold, .vo2),
+.category:is(.sweet-spot, .threshold, .vo2) > span {
+  background: var(--zone-color);
 }
 .calendar-legend p {
   margin-left: auto;
@@ -1004,19 +1043,25 @@ i.recovery {
 .category.recovery > span {
   background: var(--recovery);
 }
+.category:is(.sweet-spot, .threshold, .vo2) {
+  color: var(--zone-ink);
+}
 .library-controls {
   display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  align-items: center;
-  margin-bottom: 25px;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 20px;
 }
 .filter-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
 }
 .filter-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
   text-transform: capitalize;
   border: 1px solid transparent;
@@ -1030,14 +1075,71 @@ i.recovery {
 }
 .filter-tabs button.selected {
   background: var(--selection);
-  border-color: var(--line);
+  border-color: var(--selection-border);
   color: var(--selection-ink);
   font-weight: 600;
 }
+.filter-tabs button > span {
+  font-variant-numeric: tabular-nums;
+}
+.library-search-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
 .library-controls input {
-  max-width: 215px;
-  font-size: 12px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
   padding: 10px 12px;
+}
+.duration-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.duration-filter select {
+  width: auto;
+  padding: 10px 12px;
+}
+.zone-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--white);
+}
+.zone-guide > div {
+  flex: 1 1 300px;
+}
+.zone-guide h2 {
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.zone-guide p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.zone-target strong {
+  display: block;
+  color: var(--ink);
+}
+.library-results {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  font-size: 13px;
+}
+.library-results p > span {
+  color: var(--muted);
 }
 .library-grid {
   display: grid;
@@ -1185,6 +1287,7 @@ i.recovery {
 }
 .detail-chart-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 17px;
   border-top: 1px solid var(--line);
   margin-top: 18px;
@@ -2105,9 +2208,6 @@ i.recovery {
     padding: 8px;
     font-size: 11px;
   }
-  .library-controls input {
-    max-width: 175px;
-  }
   .detail-grid {
     grid-template-columns: 1fr;
   }
@@ -2186,8 +2286,12 @@ i.recovery {
     flex-direction: column;
     align-items: stretch;
   }
-  .library-controls input {
-    max-width: none;
+  .library-search-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .duration-filter select {
+    flex: 1;
   }
   .library-grid {
     grid-template-columns: 1fr;

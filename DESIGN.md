@@ -13,6 +13,15 @@ colors:
   endurance: '#657fad'
   tempo: '#a56d2c'
   recovery: '#738196'
+  sweet-spot: '#397d78'
+  threshold: '#8062a6'
+  vo2: '#b24e4b'
+  sweet-spot-ink: '#28605b'
+  threshold-ink: '#634483'
+  vo2-ink: '#873b40'
+  sweet-spot-surface: '#eaf4f1'
+  threshold-surface: '#f1edf7'
+  vo2-surface: '#f9eeed'
   muted-contrast: '#5d6572'
   chart-endurance: '#657fad'
   chart-tempo: '#a56d2c'
@@ -153,8 +162,8 @@ Source authority: `src/styles.css`, `src/components.tsx`, `src/App.tsx`, and fon
 
 ### Secondary
 
-- **Endurance**, **tempo**, and **recovery** identify workout categories in legends. Their pale **surface** counterparts tint calendar tiles; amber denotes tempo, not general urgency.
-- Workout bars and legends share the **endurance**, **tempo**, and **recovery** colors. The chart aliases in frontmatter retain these same values.
+- Zone colors identify the six workout categories in legends. Their pale **surface** counterparts tint calendar tiles. Endurance uses blue and Tempo uses amber; Sweet Spot adds muted teal, Threshold violet and VO2 Max coral. Recovery retains slate.
+- Workout bars and legends share these colors, with text labels alongside each category. Zone colors describe training intensity; action and feedback colors retain their separate roles.
 - **Destructive** supplies the filled removal-button treatment; errors also use red-tinted text and surfaces.
 - Save notifications and the local-storage indicator use restrained green success colors with a check icon or an explicit text label.
 
@@ -195,11 +204,11 @@ Controls and selection rows have gently rounded corners; tiles are slightly tigh
 ## Components
 
 - **Buttons:** compact, direct, sentence-case labels. Primary/secondary/destructive buttons share a minimum height (42px), one-pixel border, and the frontmatter padding. Small buttons use (34px) minimum height and (6px 12px) padding. Secondary borders change from `#dce1e8` to `#5e7db4` on hover. Icon buttons use a pale hover surface; text/back buttons underline on hover.
-- **Fields:** white, outlined, full-width controls. Form fields use (13px) text; the library search is a compact variant with (12px) text and (10px 12px) padding. Optional FTP, units, and helper text are visible copy, not placeholder-only instructions. Goal choices preserve native radio inputs and surface the focus ring on the whole row.
+- **Fields:** white, outlined, full-width controls. Form fields and the library search use (13px) text; the search has (10px 12px) padding. Optional FTP, units, and helper text are visible copy, not placeholder-only instructions. Goal choices preserve native radio inputs and surface the focus ring on the whole row.
 - **Navigation:** icon plus label, (12px / 500), becoming (700) when active. Active state uses the pale blue pair and `aria-current`; hover uses `#30353d`. The charcoal rail remains at narrow widths while visible labels disappear. Desktop shortcuts are Command/Ctrl+1–3.
-- **Categories and filters:** category labels are small text plus a colored dot, not filled pills. Endurance, tempo, and recovery remain named. Library filters use bordered selected surfaces and `aria-pressed`; the informational starter badge is separate.
+- **Categories and filters:** category labels pair text with a colored dot. `src/workouts.ts` supplies labels and guidance for all six zones. Library filters wrap across rows, use bordered selected surfaces with `aria-pressed`, and show counts. Search and duration controls occupy a separate row. A guidance panel explains the selected zone; the result count announces changes. Filters remain selected on return from details. Scheduling groups workouts by zone and sorts each group by duration.
 - **Library cards:** whole-card buttons with category, duration, heading, compact interval chart, description, and footer action. White at rest; border and shadow change on hover.
-- **Workout tiles and charts:** whole-tile buttons, category-tinted backgrounds, duration, name, category, interval bars, and source label. Tempo has an amber hover treatment; recovery shares the general cool-neutral hover treatment. Bar width encodes duration; height encodes intensity. Intensity below 50% FTP is recovery, 50–under 78% endurance, and 78% or more tempo. SVGs have descriptive accessible labels; full charts add axes, captions, and effort context.
+- **Workout tiles and charts:** whole-tile buttons show category-tinted backgrounds with explicit names and source labels. Tempo retains its amber hover treatment; other categories use the cool-neutral hover treatment. Bar width encodes duration and height encodes intensity. Shared zone definitions classify the target of each block, with separate colors for Sweet Spot, Threshold and VO2 Max. All current profiles share a 130% FTP scale so a 120% interval fits with headroom; the full chart labels 50%, 75%, 100% and 120%. SVG labels and individual bar titles expose numeric targets. The weekly summary labels work at 76% FTP and above as "Tempo & above."
 - **Dialogs and feedback:** native `dialog.showModal()`, Escape/close control, accessible title, and focus restoration. Save feedback is a `role="status"` notification, visible for five seconds. Errors and loading states use explicit text rather than fabricated ride outcomes.
 - **Shared interaction:** focus-visible uses a (3px) `#5283d9` outline with (3px) offset; buttons press down (1px). Background, border, and shadow transitions use (160ms ease); toast entry uses (180ms ease-out). Reduced-motion disables animation and transitions, but the instantaneous press transform remains. Disabled buttons have opacity (0.55) and a wait cursor. Electron drag regions exclude interactive controls.
 

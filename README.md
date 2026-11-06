@@ -29,7 +29,7 @@ If a recent npm version requests installation-script approval, approve Electron 
 - Onboarding collects a name, riding goal, experience, weekly limit, and daily availability. FTP is optional.
 - The calendar shows one week at a time with previous/next controls, a today shortcut, and a link to the starter block. Add, reschedule, change, or remove a planned ride. Notes are saved with each ride.
 - An editable profile keeps rider preferences consistent across the app. Existing rides stay in place when a profile changes; overbooked weeks are flagged.
-- The library contains nine starter workouts with category filters and search. Details show interval lengths, FTP percentages, optional watt targets, and perceived-effort guidance.
+- The library contains 60 original workouts across Endurance, Tempo, Sweet Spot, Threshold, VO2 Max and Recovery. Filter by zone and duration, or search names and training purpose. Results run shortest first, and filters stay selected when you return from a workout. Details show every interval, FTP percentages, optional watt targets and effort cues.
 
 Use **Command+1/2/3** on macOS or **Ctrl+1/2/3** on Windows/Linux for the calendar, library, and profile. Dialogs contain keyboard focus, close with Escape, and return focus to their opener. The desktop window supports resizing down to 900 by 650; the calendar scrolls horizontally when needed.
 
@@ -43,7 +43,26 @@ Most riding is easy endurance. Regular or experienced riders pursuing endurance 
 
 These are deterministic starting rules. Goal and time inputs are used directly; FTP changes displayed power targets. There is no adaptive AI, readiness scoring, ride recording, or medical guidance. Calendar items are planned sessions, not completed rides or measured performance. The easy-time breakdown includes warm-ups and recoveries.
 
+Starter plans continue to use only the original six Endurance and two Tempo prescriptions. The expanded library is available for manual scheduling; higher-intensity workouts never enter a starter plan automatically. Existing version-1 calendars retain all nine original workout IDs and their exact intervals, including Recovery. Some Endurance display names have changed to distinguish their durations.
+
 Scheduling rejects rides that exceed the current daily or weekly limit. Update the profile to change a limit. **Rebuild starter plan** asks for confirmation before replacing the entire calendar, including custom rides and notes.
+
+## Workout library
+
+| Category   | Workouts | Main-work guide                           |
+| ---------- | -------: | ----------------------------------------- |
+| Endurance  |       14 | 55-75% FTP; conversational riding         |
+| Tempo      |       10 | 76-87% FTP; controlled sustained pressure |
+| Sweet Spot |       12 | 88-94% FTP; firm sub-threshold work       |
+| Threshold  |       10 | 95-105% FTP; demanding work around FTP    |
+| VO2 Max    |       10 | 106-120% FTP; short, hard repeats         |
+| Recovery   |        4 | Below 55% FTP; light spinning             |
+
+Rides range from 20 to 150 minutes. Each duration includes every warm-up, recovery and cool-down. Interval profiles vary through steady stretches, repeated efforts and stepped blocks. Categories describe the main work, so a short VO2 session remains VO2 even when its easy portions lower the average power.
+
+These are general training guides. Zone boundaries and perceived effort vary between riders; a saved FTP is a user-provided estimate. FTP stays optional, with breathing cues and approximate work-interval effort shown in details. Choose sessions suited to your experience, build toward longer or harder intervals gradually, and allow easy days between demanding sessions. Time-budget checks do not assess readiness or recovery.
+
+TrainerRoad's public [workout profiles overview](https://www.trainerroad.com/blog/workout-profiles-build-specific-fitness/) inspired the organization by zone and interval structure. Its public [power-zone guide](https://www.trainerroad.com/blog/cycling-power-zones-training-zones-explained/) supplies context for the intensity ranges. Names, descriptions and recipes here were authored for Dropped. No proprietary catalogue, progression scoring or adaptive workout selection is included.
 
 ## Local data and privacy
 
@@ -88,4 +107,4 @@ GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes t
 
 ## Structure
 
-`src/domain.ts` owns validation, workouts, date math, plan generation, and capacity checks. `src/storage.ts` adapts the desktop bridge or browser storage. React surfaces live in `src/`, while `electron/` owns the window, protocol, and persistence boundary. `e2e/` exercises the real desktop app. The original iOS repository is independent and unchanged.
+`src/workouts.ts` owns the catalogue, shared zone definitions and fixed starter-workout pool, re-exported through `src/domain.ts`. The domain module handles validation, date math, plan generation and capacity checks. `src/storage.ts` adapts the desktop bridge or browser storage. React surfaces live in `src/`, while `electron/` owns the window, protocol, and persistence boundary. `e2e/` exercises the real desktop app. The original iOS repository is independent and unchanged.

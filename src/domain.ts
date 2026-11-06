@@ -1,4 +1,15 @@
 import { z } from 'zod';
+import { STARTER_WORKOUTS, WORKOUTS, type Workout } from './workouts';
+export {
+  CATEGORY_IDS,
+  WORKOUT_CATEGORIES,
+  WORKOUTS,
+  categoryRange,
+  intensityCategory,
+  type Block,
+  type Workout,
+  type WorkoutCategory,
+} from './workouts';
 
 export const DAYS = [
   'Monday',
@@ -54,82 +65,6 @@ export const defaultProfile: Profile = {
   availability: [0, 60, 60, 60, 0, 120, 90],
   ftp: null,
 };
-export type Block = { label: string; minutes: number; intensity: number };
-export type Workout = {
-  id: string;
-  name: string;
-  category: 'endurance' | 'tempo' | 'recovery';
-  description: string;
-  cue: string;
-  blocks: Block[];
-};
-export const WORKOUTS: Workout[] = [
-  ...[30, 45, 60, 75, 90, 120].map((minutes): Workout => ({
-    id: `endurance-${minutes}`,
-    name:
-      minutes >= 90
-        ? 'The long way home'
-        : minutes >= 60
-          ? 'Open road'
-          : 'Easy miles',
-    category: 'endurance',
-    description:
-      'A steady aerobic ride with room to breathe. Keep your effort comfortable enough to hold a conversation.',
-    cue: 'Choose a smooth, comfortable cadence. Ease off on hills to keep the effort steady.',
-    blocks: [
-      { label: 'Ease in', minutes: 5, intensity: 45 },
-      { label: 'Steady endurance', minutes: minutes - 10, intensity: 65 },
-      { label: 'Cool down', minutes: 5, intensity: 40 },
-    ],
-  })),
-  {
-    id: 'tempo-45',
-    name: 'Rolling hills',
-    category: 'tempo',
-    description:
-      'Three controlled tempo efforts with easy spinning between them. A focused session for a stronger, steadier pedal stroke.',
-    cue: 'Stay seated where comfortable. Each effort should feel controlled, around 5 to 6 out of 10.',
-    blocks: [
-      { label: 'Warm up', minutes: 8, intensity: 50 },
-      { label: 'Tempo 1', minutes: 8, intensity: 82 },
-      { label: 'Recover', minutes: 3, intensity: 45 },
-      { label: 'Tempo 2', minutes: 8, intensity: 82 },
-      { label: 'Recover', minutes: 3, intensity: 45 },
-      { label: 'Tempo 3', minutes: 8, intensity: 82 },
-      { label: 'Cool down', minutes: 7, intensity: 40 },
-    ],
-  },
-  {
-    id: 'tempo-60',
-    name: 'Over the ridge',
-    category: 'tempo',
-    description:
-      'Longer tempo intervals for settling into a sustained effort. Leave enough in reserve to finish the last block smoothly.',
-    cue: 'Aim for an even effort rather than a speed target. Reduce the intensity if your form starts to fade.',
-    blocks: [
-      { label: 'Warm up', minutes: 10, intensity: 50 },
-      { label: 'Tempo 1', minutes: 12, intensity: 85 },
-      { label: 'Recover', minutes: 4, intensity: 45 },
-      { label: 'Tempo 2', minutes: 12, intensity: 85 },
-      { label: 'Recover', minutes: 4, intensity: 45 },
-      { label: 'Tempo 3', minutes: 12, intensity: 85 },
-      { label: 'Cool down', minutes: 6, intensity: 40 },
-    ],
-  },
-  {
-    id: 'recovery-30',
-    name: 'Coffee spin',
-    category: 'recovery',
-    description:
-      'An easy spin with no pressure to push the pace. Keep the pedals light and let the ride fit around your day.',
-    cue: 'Use a light gear. If you feel tired, taking the day off is always an option.',
-    blocks: [
-      { label: 'Ease in', minutes: 5, intensity: 35 },
-      { label: 'Easy spin', minutes: 20, intensity: 45 },
-      { label: 'Wind down', minutes: 5, intensity: 35 },
-    ],
-  },
-];
 export const duration = (workout: Workout) =>
   workout.blocks.reduce((sum, block) => sum + block.minutes, 0);
 export const workoutById = (id: string) => {
@@ -250,7 +185,7 @@ export function generatePlan(
         week !== 3 &&
         !demandingAdded &&
         allocation >= 45;
-      const candidates = WORKOUTS.filter(
+      const candidates = STARTER_WORKOUTS.filter(
         (workout) =>
           workout.category === (focused ? 'tempo' : 'endurance') &&
           duration(workout) <= allocation,

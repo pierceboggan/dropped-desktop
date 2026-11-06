@@ -25,9 +25,13 @@ import { createHash } from 'node:crypto';
 import {
   addDays,
   defaultProfile,
+  duration,
+  formatMinutes,
   generatePlan,
   monday,
   parseDate,
+  WORKOUTS,
+  workoutById,
   type RiderState,
 } from '../src/domain';
 
@@ -422,7 +426,7 @@ test('calendar navigation, scheduling, capacity validation, editing and removal 
     page.getByRole('heading', { name: 'Over the ridge', exact: true }),
   ).toBeVisible();
   await expect(page.locator('.workout-meta').first()).toContainText('60 min');
-  await expect(page.locator('.workout-meta').first()).toContainText('5–6 / 10');
+  await expect(page.locator('.workout-meta').first()).toContainText('5-6 / 10');
   await expect(page.locator('.interval-row')).toHaveCount(7);
   await expect(page.locator('.interval-row').nth(1)).toContainText('187 W');
   await expect(page.locator('.workout-chart svg').first()).toHaveAttribute(
@@ -486,7 +490,7 @@ test('profile edits persist, keyboard navigation works and a rebuilt plan honors
   for (const week of new Set(saved.sessions.map((ride) => monday(ride.date)))) {
     const minutes = saved.sessions
       .filter((ride) => monday(ride.date) === week)
-      .reduce((sum, ride) => sum + Number(ride.workoutId.split('-')[1]), 0);
+      .reduce((sum, ride) => sum + duration(workoutById(ride.workoutId)), 0);
     expect(minutes).toBeLessThanOrEqual(180);
   }
 });
@@ -498,8 +502,8 @@ test('workout library and detail show real intervals, optional power targets and
     .first()
     .click();
   await accessibility(info, 'library');
-  await page.getByRole('button', { name: 'tempo', exact: true }).click();
-  await expect(page.locator('.library-card')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Tempo 10', exact: true }).click();
+  await expect(page.locator('.library-card')).toHaveCount(10);
   await page.getByLabel('Search workouts').fill('unmatched');
   await expect(
     page.getByRole('heading', { name: 'No workouts match.' }),
@@ -559,6 +563,219 @@ test('workout library and detail show real intervals, optional power targets and
     page.locator('.sidebar nav button').first(),
     'navigation',
   );
+});
+
+test('expanded library combines zone, purpose and duration filters and retains them after details', async ({}, info) => {
+  await launch(generatePlan({ ...syntheticProfile, ftp: null }, '2026-11-03'));
+  await page.locator('.sidebar nav button').nth(1).click();
+  await expect(page.locator('.library-card')).toHaveCount(60);
+  for (const workout of WORKOUTS) {
+    const card = page.locator('.library-card').filter({
+      has: page.getByRole('heading', { name: workout.name, exact: true }),
+    });
+    await expect(card.locator('.library-card-top > span').last()).toHaveText(
+      formatMinutes(duration(workout)),
+    );
+  }
+  await evidence('workout-library', info);
+  for (const [label, count] of [
+    ['Endurance', 14],
+    ['Tempo', 10],
+    ['Sweet Spot', 12],
+    ['Threshold', 10],
+    ['VO2 Max', 10],
+    ['Recovery', 4],
+  ] as const) {
+    const filter = page.getByRole('button', {
+      name: `${label} ${count}`,
+      exact: true,
+    });
+    await filter.click();
+    await expect(filter).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.library-card')).toHaveCount(count);
+    await expect(page.locator('.library-card .category')).toHaveText(
+      Array(count).fill(label),
+    );
+    await expect(page.locator('.zone-guide')).toContainText(label);
+  }
+  await page
+    .getByRole('button', { name: 'Sweet Spot 12', exact: true })
+    .click();
+  await page.getByLabel('Duration', { exact: true }).selectOption('medium');
+  await expect(page.locator('.library-card')).toHaveCount(4);
+  await page.getByLabel('Duration', { exact: true }).selectOption('long');
+  await expect(page.locator('.library-card')).toHaveCount(6);
+  await page.getByLabel('Duration', { exact: true }).selectOption('short');
+  await expect(page.locator('.library-card')).toHaveCount(2);
+  await page.getByLabel('Search workouts').fill('  HONEY BADGER ');
+  await expect(page.locator('.library-card')).toHaveCount(1);
+  await page.getByRole('button', { name: /Honey Badger/ }).click();
+  await expect(page.locator('.workout-meta')).toContainText('41 min');
+  await expect(page.locator('.ride-cue')).toContainText('brief phrases');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByLabel('Search workouts')).toHaveValue(
+    '  HONEY BADGER ',
+  );
+  await expect(page.getByLabel('Duration', { exact: true })).toHaveValue(
+    'short',
+  );
+  await expect(page.locator('.library-card')).toHaveCount(1);
+  await page.getByLabel('Duration', { exact: true }).selectOption('long');
+  await expect(
+    page.getByRole('heading', { name: 'No workouts match.' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Show all workouts' }).click();
+  await expect(page.locator('.library-card')).toHaveCount(60);
+  await expect(page.getByLabel('Duration', { exact: true })).toHaveValue('all');
+  await page.getByLabel('Search workouts').fill('longer climbs');
+  await expect(page.getByRole('button', { name: /Maple Miles/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page
+    .getByRole('button', { name: 'Sweet Spot 12', exact: true })
+    .click();
+  await accessibility(info, 'expanded-library');
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].setSize(900, 650),
+  );
+  for (const button of await page.locator('.filter-tabs button').all())
+    await expect(button).toBeInViewport();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await expect(page.getByLabel('Search workouts')).toBeInViewport();
+  await evidence('workout-library-compact', info);
+  await accessibility(info, 'compact-library');
+});
+
+test('above-FTP workouts render and schedule offline alongside legacy saved rides', async ({}, info) => {
+  const seed = generatePlan({ ...syntheticProfile, ftp: null }, '2026-11-03');
+  const legacyIds = [
+    'endurance-30',
+    'endurance-45',
+    'endurance-60',
+    'endurance-75',
+    'endurance-90',
+    'endurance-120',
+    'tempo-45',
+    'tempo-60',
+    'recovery-30',
+  ];
+  seed.sessions = legacyIds.map((workoutId, i) => ({
+    id: `legacy-${i}`,
+    workoutId,
+    date: addDays(seed.planStart, i),
+    notes: 'Saved before the library expansion.',
+    source: 'manual',
+  }));
+  await launch(seed);
+  await page.context().setOffline(true);
+  await page.locator('.sidebar nav button').nth(1).click();
+  await page.getByRole('button', { name: 'VO2 Max 10', exact: true }).click();
+  await page.getByRole('button', { name: /Matchbox/ }).click();
+  await expect(page.locator('.workout-meta')).toContainText('31 min');
+  await expect(page.locator('.workout-meta')).toContainText('8-9 / 10');
+  await expect(page.locator('.interval-row')).toHaveCount(15);
+  await expect(page.locator('.interval-row').nth(3)).toContainText('118% FTP');
+  await expect(page.locator('.ride-cue')).toContainText('very deep breathing');
+  await expect(page.locator('.chart-tick')).toHaveText([
+    '50%',
+    '75%',
+    '100%',
+    '120%',
+  ]);
+  await expect(page.locator('.chart-block.vo2')).toHaveCount(6);
+  const chartBounds = await page
+    .locator('.workout-chart svg')
+    .evaluate((svg) => {
+      const height = svg.getAttribute('viewBox')!.split(' ').map(Number)[3];
+      return [...svg.querySelectorAll('rect')].every(
+        (rect) =>
+          Number(rect.getAttribute('y')) >= 0 &&
+          Number(rect.getAttribute('y')) +
+            Number(rect.getAttribute('height')) <=
+            height,
+      );
+    });
+  expect(chartBounds).toBe(true);
+  await evidence('vo2-workout-detail', info);
+  await accessibility(info, 'above-ftp-detail');
+  await page.getByRole('button', { name: 'Schedule this ride' }).click();
+  await expect(page.getByLabel('Workout', { exact: true })).toHaveValue(
+    'vo2-matchbox',
+  );
+  expect(
+    await page
+      .locator('optgroup')
+      .evaluateAll((groups) =>
+        groups.map((group) => group.getAttribute('label')),
+      ),
+  ).toEqual([
+    'Endurance',
+    'Tempo',
+    'Sweet Spot',
+    'Threshold',
+    'VO2 Max',
+    'Recovery',
+  ]);
+  await page.getByLabel('Ride date').fill('2026-12-08');
+  await page.getByLabel('Notes').fill('Synthetic short repeats.');
+  await page.getByRole('button', { name: 'Add to calendar' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.locator('.sidebar nav button').first().click();
+  await expect(page.locator('.workout-tile .tile-category')).toHaveText(
+    'VO2 Max',
+  );
+  await expect(page.locator('.balance-labels')).toContainText('Tempo & above');
+  await expect(page.locator('.balance-labels')).toContainText('6m');
+  await page.locator('.workout-tile').click();
+  await page.getByRole('button', { name: 'Edit scheduled ride' }).click();
+  await page
+    .getByLabel('Workout', { exact: true })
+    .selectOption('threshold-seesaw-society');
+  await page.getByRole('button', { name: 'Save ride', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'Seesaw Society' }),
+  ).toBeVisible();
+  await expect(page.locator('.workout-meta')).toContainText('46 min');
+  await expect(
+    page.locator('.interval-row').filter({ hasText: '105% FTP' }),
+  ).toHaveCount(6);
+  const saved = JSON.parse(
+    await readFile(path.join(dataDir, 'rider-state.json'), 'utf8'),
+  ) as RiderState;
+  expect(
+    saved.sessions.filter((ride) => ride.id.startsWith('legacy-')),
+  ).toEqual(seed.sessions);
+  expect(
+    saved.sessions.find((ride) => !ride.id.startsWith('legacy-'))?.workoutId,
+  ).toBe('threshold-seesaw-society');
+  await app.close();
+  await launch();
+  expect(
+    JSON.parse(await readFile(path.join(dataDir, 'rider-state.json'), 'utf8')),
+  ).toEqual(saved);
+  await page.locator('.sidebar nav button').nth(1).click();
+  await page.getByRole('button', { name: 'Recovery 4', exact: true }).click();
+  await page.getByRole('button', { name: /Coffee spin/ }).click();
+  await expect(page.locator('.workout-meta')).toContainText('30 min');
+  await expect(page.locator('.interval-row')).toHaveCount(3);
+  await page.locator('.sidebar nav button').nth(2).click();
+  await page.getByRole('button', { name: 'Edit profile', exact: true }).click();
+  await page
+    .getByLabel('Functional threshold power', { exact: true })
+    .fill('220');
+  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Edit profile', exact: true }),
+  ).toBeVisible();
+  await page.locator('.sidebar nav button').nth(1).click();
+  await page.getByRole('button', { name: 'VO2 Max 10', exact: true }).click();
+  await page.getByRole('button', { name: /Matchbox/ }).click();
+  await expect(page.locator('.interval-row').nth(3)).toContainText('260 W');
+  await expect(page.locator('.chart-caption')).toContainText('220 W FTP');
 });
 
 test('a second process preserves saved rides and unfinished edits in the owning window', async () => {
@@ -913,8 +1130,17 @@ test('workspace colors preserve contrast for selection, hover, chart fills and s
   }
   await navigation.click();
   await contrast(page.locator('.filter-tabs .selected'));
-  for (const category of ['endurance', 'tempo', 'recovery'])
+  for (const category of [
+    'endurance',
+    'tempo',
+    'sweet-spot',
+    'threshold',
+    'vo2',
+    'recovery',
+  ]) {
     await contrast(page.locator(`.chart-block.${category}`).first(), 'fill', 3);
+    await contrast(page.locator(`.category.${category}`).first());
+  }
   await contrast(page.locator('.library-card p').first());
   await page.getByRole('button', { name: /Rolling hills/ }).click();
   await contrast(page.locator('.chart-tick').first(), 'fill');
@@ -978,7 +1204,7 @@ test('performance: startup, navigation and a 1000-session calendar have repeatab
     .getByRole('button', { name: 'Workout library', exact: false })
     .first()
     .click();
-  await expect(page.locator('.library-card')).toHaveCount(9);
+  await expect(page.locator('.library-card')).toHaveCount(60);
   const navigationMs = performance.now() - start;
   const calendarStart = performance.now();
   await page
