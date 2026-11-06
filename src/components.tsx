@@ -1,6 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowUpRight, Bike, Check, X } from 'lucide-react';
-import { duration, formatMinutes, type Workout } from './domain';
+import {
+  duration,
+  formatMinutes,
+  intensityCategory,
+  WORKOUT_CATEGORIES,
+  type Workout,
+} from './domain';
 
 export function Brand() {
   return (
@@ -26,6 +32,8 @@ export function WorkoutChart({
   ftp?: number | null;
 }) {
   const total = duration(workout);
+  const scale =
+    140 / Math.max(130, ...workout.blocks.map((block) => block.intensity));
   let offset = 0;
   return (
     <div className={`workout-chart ${compact ? 'compact' : ''}`}>
@@ -36,18 +44,18 @@ export function WorkoutChart({
         preserveAspectRatio="none"
       >
         {!compact &&
-          [40, 65, 85].map((intensity) => (
+          [50, 75, 100, 120].map((intensity) => (
             <g key={intensity}>
               <line
                 x1="0"
                 x2="800"
-                y1={155 - intensity * 1.4}
-                y2={155 - intensity * 1.4}
-                className="chart-grid"
+                y1={155 - intensity * scale}
+                y2={155 - intensity * scale}
+                className={`chart-grid ${intensity === 100 ? 'ftp-line' : ''}`}
               />
               <text
                 x="-7"
-                y={158 - intensity * 1.4}
+                y={158 - intensity * scale}
                 textAnchor="end"
                 className="chart-tick"
               >
@@ -63,12 +71,14 @@ export function WorkoutChart({
             <rect
               key={index}
               x={x + 1}
-              y={155 - block.intensity * 1.4}
+              y={155 - block.intensity * scale}
               width={Math.max(1, width - 2)}
-              height={block.intensity * 1.4}
+              height={block.intensity * scale}
               rx={compact ? 2 : 3}
-              className={`chart-block ${block.intensity >= 78 ? 'tempo' : block.intensity < 50 ? 'recovery' : 'endurance'}`}
-            />
+              className={`chart-block ${intensityCategory(block.intensity)}`}
+            >
+              <title>{`${block.label}: ${block.minutes} min at ${block.intensity}% FTP`}</title>
+            </rect>
           );
         })}
       </svg>
@@ -94,7 +104,7 @@ export function Category({ workout }: { workout: Workout }) {
   return (
     <span className={`category ${workout.category}`}>
       <span />
-      {workout.category}
+      {WORKOUT_CATEGORIES[workout.category].label}
     </span>
   );
 }
@@ -114,7 +124,9 @@ export function WorkoutTile({
         <span>{formatMinutes(duration(workout))}</span>
       </div>
       <strong>{workout.name}</strong>
-      <span className="tile-category">{workout.category}</span>
+      <span className="tile-category">
+        {WORKOUT_CATEGORIES[workout.category].label}
+      </span>
       <WorkoutChart workout={workout} compact />
       <span className="tile-bottom">
         {source === 'manual' ? 'Scheduled ride' : 'Starter plan'}

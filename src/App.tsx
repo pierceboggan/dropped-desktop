@@ -26,22 +26,27 @@ import {
 import {
   addDays,
   capacityWarning,
+  CATEGORY_IDS,
+  categoryRange,
   dateKey,
   DAYS,
   duration,
   formatMinutes,
   generatePlan,
   GOALS,
+  intensityCategory,
   monday,
   parseDate,
   sessionSchema,
   weekMinutes,
   WORKOUTS,
+  WORKOUT_CATEGORIES,
   workoutById,
   type Profile,
   type RiderState,
   type RideSession,
   type Workout,
+  type WorkoutCategory,
 } from './domain';
 import { loadState, saveState } from './storage';
 import {
@@ -56,6 +61,16 @@ import ProfileForm from './ProfileForm';
 
 type Page = 'calendar' | 'library' | 'profile';
 type Detail = { workoutId: string; sessionId?: string };
+type LibraryFilters = {
+  category: 'all' | WorkoutCategory;
+  query: string;
+  duration: 'all' | 'short' | 'medium' | 'long';
+};
+const defaultLibraryFilters: LibraryFilters = {
+  category: 'all',
+  query: '',
+  duration: 'all',
+};
 const shortDate = (date: string) =>
   parseDate(date).toLocaleDateString(undefined, {
     month: 'short',
@@ -75,6 +90,7 @@ export default function App() {
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<Page>('calendar');
+  const [libraryFilters, setLibraryFilters] = useState(defaultLibraryFilters);
   const [week, setWeek] = useState(monday(dateKey(new Date())));
   const [detail, setDetail] = useState<Detail | null>(null);
   const [editProfile, setEditProfile] = useState(false);
@@ -204,12 +220,14 @@ export default function App() {
   const weekSessions = state.sessions.filter(
     (session) => monday(session.date) === week,
   );
-  const tempoMinutes = weekSessions.reduce((sum, session) => {
+  const workingMinutes = weekSessions.reduce((sum, session) => {
     const workout = workoutById(session.workoutId);
     return (
       sum +
       workout.blocks
-        .filter((block) => block.intensity >= 78)
+        .filter(
+          (block) => block.intensity >= WORKOUT_CATEGORIES.tempo.minIntensity,
+        )
         .reduce((minutes, block) => minutes + block.minutes, 0)
     );
   }, 0);
@@ -538,18 +556,12 @@ export default function App() {
                   })}
                 </div>
                 <div className="calendar-legend">
-                  <span>
-                    <i className="endurance" />
-                    Endurance
-                  </span>
-                  <span>
-                    <i className="tempo" />
-                    Tempo
-                  </span>
-                  <span>
-                    <i className="recovery" />
-                    Recovery
-                  </span>
+                  {CATEGORY_IDS.map((category) => (
+                    <span key={category}>
+                      <i className={category} />
+                      {WORKOUT_CATEGORIES[category].label}
+                    </span>
+                  ))}
                   <p>All calendar rides are planned sessions.</p>
                 </div>
               </section>
@@ -559,7 +571,7 @@ export default function App() {
                     <h2>The shape of your week</h2>
                     <span>
                       {total
-                        ? `${Math.round(((total - tempoMinutes) / total) * 100)}% easy time`
+                        ? `${Math.round(((total - workingMinutes) / total) * 100)}% easy time`
                         : 'Ready when you are'}
                     </span>
                   </div>
@@ -569,24 +581,28 @@ export default function App() {
                         <div
                           className="easy-segment"
                           style={{
-                            width: `${((total - tempoMinutes) / total) * 100}%`,
+                            width: `${((total - workingMinutes) / total) * 100}%`,
                           }}
                         />
                         <div
                           className="tempo-segment"
-                          style={{ width: `${(tempoMinutes / total) * 100}%` }}
+                          style={{
+                            width: `${(workingMinutes / total) * 100}%`,
+                          }}
                         />
                       </div>
                       <div className="balance-labels">
                         <span>
                           <i />
                           Easy riding{' '}
-                          <strong>{formatMinutes(total - tempoMinutes)}</strong>
+                          <strong>
+                            {formatMinutes(total - workingMinutes)}
+                          </strong>
                         </span>
                         <span>
                           <i />
-                          Tempo efforts{' '}
-                          <strong>{formatMinutes(tempoMinutes)}</strong>
+                          Tempo & above{' '}
+                          <strong>{formatMinutes(workingMinutes)}</strong>
                         </span>
                       </div>
                       <p>
@@ -630,7 +646,12 @@ export default function App() {
                           {formatMinutes(
                             duration(workoutById(nextSession.workoutId)),
                           )}{' '}
-                          · {workoutById(nextSession.workoutId).category}
+                          ·{' '}
+                          {
+                            WORKOUT_CATEGORIES[
+                              workoutById(nextSession.workoutId).category
+                            ].label
+                          }
                         </span>
                       </span>
                       <ArrowUpRight size={20} />
@@ -643,7 +664,7 @@ export default function App() {
                   <div className="honest-note">
                     <ShieldCheck size={14} />
                     <span>
-                      Starter workouts. Adjust to your experience and how you
+                      Planned workouts. Adjust to your experience and how you
                       feel.
                     </span>
                   </div>
@@ -652,6 +673,8 @@ export default function App() {
             </>
           ) : page === 'library' ? (
             <Library
+              filters={libraryFilters}
+              onFilter={setLibraryFilters}
               onOpen={(workout) => setDetail({ workoutId: workout.id })}
             />
           ) : (
@@ -780,43 +803,126 @@ function RouteMark() {
     </svg>
   );
 }
-function Library({ onOpen }: { onOpen: (workout: Workout) => void }) {
-  const [filter, setFilter] = useState('all');
-  const [query, setQuery] = useState('');
-  const workouts = WORKOUTS.filter(
-    (workout) =>
-      (filter === 'all' || workout.category === filter) &&
-      workout.name.toLowerCase().includes(query.toLowerCase()),
-  );
+function Library({
+  filters,
+  onFilter,
+  onOpen,
+}: {
+  filters: LibraryFilters;
+  onFilter: (filters: LibraryFilters) => void;
+  onOpen: (workout: Workout) => void;
+}) {
+  const query = filters.query.trim().toLowerCase();
+  const workouts = WORKOUTS.filter((workout) => {
+    const minutes = duration(workout);
+    return (
+      (filters.category === 'all' || workout.category === filters.category) &&
+      `${workout.name} ${workout.description} ${WORKOUT_CATEGORIES[workout.category].label}`
+        .toLowerCase()
+        .includes(query) &&
+      (filters.duration === 'all' ||
+        (filters.duration === 'short' && minutes <= 45) ||
+        (filters.duration === 'medium' && minutes > 45 && minutes <= 60) ||
+        (filters.duration === 'long' && minutes > 60))
+    );
+  }).sort((a, b) => duration(a) - duration(b));
+  const category =
+    filters.category === 'all' ? null : WORKOUT_CATEGORIES[filters.category];
   return (
     <>
       <div className="page-heading">
         <div>
           <h1>Find your next ride.</h1>
-          <p>A small, considered collection to get you moving.</p>
+          <p>A little structure for whatever road you choose.</p>
         </div>
-        <span className="subtle-badge">{WORKOUTS.length} starter workouts</span>
+        <span className="subtle-badge">{WORKOUTS.length} workouts</span>
       </div>
       <div className="library-controls">
-        <div className="filter-tabs" aria-label="Filter workouts">
-          {['all', 'endurance', 'tempo', 'recovery'].map((item) => (
+        <div
+          className="filter-tabs"
+          role="group"
+          aria-label="Filter workouts by zone"
+        >
+          {(['all', ...CATEGORY_IDS] as const).map((item) => (
             <button
-              aria-pressed={filter === item}
-              className={filter === item ? 'selected' : ''}
+              aria-pressed={filters.category === item}
+              className={filters.category === item ? 'selected' : ''}
               key={item}
-              onClick={() => setFilter(item)}
+              onClick={() => onFilter({ ...filters, category: item })}
             >
-              {item === 'all' ? 'All workouts' : item}
+              {item === 'all' ? 'All workouts' : WORKOUT_CATEGORIES[item].label}{' '}
+              <span>
+                {item === 'all'
+                  ? WORKOUTS.length
+                  : WORKOUTS.filter((workout) => workout.category === item)
+                      .length}
+              </span>
             </button>
           ))}
         </div>
-        <input
-          type="search"
-          aria-label="Search workouts"
-          placeholder="Find a workout..."
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+        <div className="library-search-row">
+          <input
+            type="search"
+            aria-label="Search workouts"
+            placeholder="Search names or training purpose..."
+            value={filters.query}
+            onChange={(event) =>
+              onFilter({ ...filters, query: event.target.value })
+            }
+          />
+          <div className="duration-filter">
+            <label htmlFor="library-duration">Duration</label>
+            <select
+              id="library-duration"
+              value={filters.duration}
+              onChange={(event) =>
+                onFilter({
+                  ...filters,
+                  duration: event.target.value as LibraryFilters['duration'],
+                })
+              }
+            >
+              <option value="all">Any duration</option>
+              <option value="short">Up to 45 min</option>
+              <option value="medium">46-60 min</option>
+              <option value="long">Over 60 min</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <section className="zone-guide" aria-label="Training zone guidance">
+        <div>
+          <h2>{category?.label ?? 'A ride for the effort you have in mind'}</h2>
+          <p>
+            {category
+              ? category.description
+              : 'Browse by the main work in each ride. Easy warm-ups and recoveries are included in every duration.'}
+          </p>
+        </div>
+        {category && filters.category !== 'all' ? (
+          <p className="zone-target">
+            <strong>{categoryRange(filters.category)}</strong>Work intervals:
+            about {category.effort} / 10 effort
+          </p>
+        ) : (
+          <span className="subtle-badge">FTP optional</span>
+        )}
+      </section>
+      <div className="library-results">
+        <p role="status">
+          {workouts.length} {workouts.length === 1 ? 'workout' : 'workouts'}{' '}
+          shown <span>· Shortest first</span>
+        </p>
+        {(filters.category !== 'all' ||
+          filters.query ||
+          filters.duration !== 'all') && (
+          <button
+            className="text-button"
+            onClick={() => onFilter(defaultLibraryFilters)}
+          >
+            Clear filters
+          </button>
+        )}
       </div>
       <div className="library-grid">
         {workouts.map((workout) => (
@@ -843,12 +949,11 @@ function Library({ onOpen }: { onOpen: (workout: Workout) => void }) {
         <div className="empty-results">
           <BookOpen size={32} />
           <h2>No workouts match.</h2>
-          <p>Try another name or choose a different category.</p>
+          <p>Try another search, duration or training zone.</p>
           <button
             className="button secondary"
             onClick={() => {
-              setQuery('');
-              setFilter('all');
+              onFilter(defaultLibraryFilters);
             }}
           >
             Show all workouts
@@ -857,8 +962,9 @@ function Library({ onOpen }: { onOpen: (workout: Workout) => void }) {
       )}
       <p className="library-disclaimer">
         <ShieldCheck size={15} />
-        Illustrative training sessions for a starting routine. Choose efforts
-        that suit your experience.
+        General training guides. Zone boundaries and FTP estimates vary by
+        rider. Build toward demanding sessions gradually and leave easy days
+        between them.
       </p>
     </>
   );
@@ -1010,15 +1116,8 @@ function WorkoutDetail({
         </span>
         <span>
           <Target size={18} />
-          <strong>
-            {workout.category === 'tempo'
-              ? '5–6'
-              : workout.category === 'recovery'
-                ? '1–2'
-                : '2–3'}{' '}
-            / 10
-          </strong>
-          Target effort
+          <strong>{WORKOUT_CATEGORIES[workout.category].effort} / 10</strong>
+          Approx. work interval effort
         </span>
         <span>
           <Bike size={18} />
@@ -1049,15 +1148,7 @@ function WorkoutDetail({
               {workout.blocks.map((block, index) => (
                 <div className="interval-row" key={index}>
                   <span>
-                    <i
-                      className={
-                        block.intensity >= 78
-                          ? 'tempo'
-                          : block.intensity < 50
-                            ? 'recovery'
-                            : 'endurance'
-                      }
-                    />
+                    <i className={intensityCategory(block.intensity)} />
                     {block.label}
                   </span>
                   <span>{block.minutes} min</span>
@@ -1091,10 +1182,10 @@ function WorkoutDetail({
             </span>
             <h3>Find your rhythm</h3>
             <p>{workout.cue}</p>
+            <p>{WORKOUT_CATEGORIES[workout.category].cue}</p>
             <p>
-              {workout.category === 'tempo'
-                ? 'Use the easy sections to settle your breathing before the next effort.'
-                : 'You should be able to speak in full sentences throughout the ride.'}
+              {categoryRange(workout.category)} during the main work. Warm-ups
+              and recoveries stay easier.
             </p>
           </section>
           {session?.notes && (
@@ -1106,9 +1197,10 @@ function WorkoutDetail({
           <div className="detail-footnote">
             <ShieldCheck size={17} />
             <p>
-              A starter workout, not a recorded ride. Power targets are
-              estimates from your FTP; use effort cues when riding without a
-              power meter.
+              A general training guide. Power targets use your FTP estimate; use
+              effort cues when riding without a power meter. Adjust the effort
+              or stop if you feel unwell. Allow easy days between demanding
+              sessions.
             </p>
           </div>
           {onRemove && (
@@ -1235,10 +1327,20 @@ function ScheduleEditor({
             value={workoutId}
             onChange={(event) => setWorkoutId(event.target.value)}
           >
-            {WORKOUTS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name} · {formatMinutes(duration(item))} · {item.category}
-              </option>
+            {CATEGORY_IDS.map((category) => (
+              <optgroup
+                key={category}
+                label={WORKOUT_CATEGORIES[category].label}
+              >
+                {WORKOUTS.filter((item) => item.category === category)
+                  .sort((a, b) => duration(a) - duration(b))
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · {formatMinutes(duration(item))} ·{' '}
+                      {WORKOUT_CATEGORIES[category].label}
+                    </option>
+                  ))}
+              </optgroup>
             ))}
           </select>
         </label>

@@ -23,7 +23,9 @@ All fixtures use synthetic riders in temporary, isolated data folders. The suite
 | Development entry   | Electron loads the Vite renderer with its CSP and advances through onboarding; packaged runs skip this development-only check                                                                                                                                     |
 | App icon            | Development and packaged launches load the selected artwork; packaged PNG/ICO hashes match the committed assets, PNG is 1024px with transparent corners and the source's center alpha of 254, and the platform runtime icon decodes successfully                  |
 
-Domain tests additionally enumerate all 127 nonempty availability patterns at five time budgets. They check daily and weekly limits, reduced final-week volume, at most one demanding session, new-rider behavior, local date arithmetic, and interval-duration consistency.
+Domain tests additionally enumerate all 127 nonempty availability patterns at five time budgets. They check daily and weekly limits, reduced final-week volume, at most one demanding session, new-rider behavior and selection from the original starter pool. Catalogue checks cover 60 unique IDs, names and numeric interval recipes, independently listed duration totals, finite positive blocks, zone-appropriate main work, progressive warm-ups for demanding rides, duration variety within every zone, and compatibility with all nine original prescriptions.
+
+Expanded-library E2E cases exercise every category and count, combined duration and purpose searches, an empty result and reset, and retained filters after details. They compare every card duration with its validated recipe. A 900x650 case checks that the zone controls remain reachable without document overflow. An offline case loads all original saved IDs, schedules VO2 work, edits it to Threshold, verifies disk persistence across restart, and checks above-FTP chart bounds, percentage targets, effort cues and watt targets with optional FTP. Named screenshots use only synthetic rider data.
 
 ## Commands
 
@@ -74,7 +76,7 @@ Production is offline. Browser development permits a loopback WebSocket for Vite
 Each performance run uses a fresh data folder and a 1,000-session fixture spread across 1,000 dates. The metrics file records the host platform and Electron version with:
 
 - `startupMs`: process launch through first visible heading and font readiness.
-- `navigationMs`: clicking the workout library through visibility of all nine workouts.
+- `navigationMs`: clicking the workout library through rendering of all 60 workout cards.
 - `calendarMs`: returning to the calendar and advancing a week through visibility of seven sessions.
 
 Measurements include Playwright input and assertion overhead. Run several times on the same machine for comparisons; a single value is not a percentile or a hardware-independent claim.
