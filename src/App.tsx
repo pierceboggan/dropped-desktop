@@ -228,11 +228,16 @@ export default function App() {
     setBusy(true);
     setError('');
     try {
-      const current = currentState.current;
+      const current =
+        typeof update === 'function' ? await loadState() : currentState.current;
       if (typeof update === 'function' && !current)
         throw new Error(
-          'Your rider profile must finish loading before saving.',
+          'Your saved rider profile is unavailable. Reopen the app before saving.',
         );
+      if (typeof update === 'function') {
+        currentState.current = current;
+        setState(current);
+      }
       const next =
         typeof update === 'function' ? await update(current!) : update;
       await saveState(next);
@@ -1780,6 +1785,7 @@ function ScheduleEditor({
   const choices = [...WORKOUTS, ...state.personalWorkouts].map((item) =>
     samePrescription && item.id === workoutId ? workout : item,
   );
+  if (!choices.some((item) => item.id === workout.id)) choices.push(workout);
   return (
     <Modal
       title={initial.session ? 'Edit your ride' : 'Make room for a ride'}
