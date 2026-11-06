@@ -9,6 +9,7 @@ import { PlayerController } from '../../src/player/controller';
 import { WorkoutPlayer } from '../../src/player/WorkoutPlayer';
 import { RecordingController } from '../../src/recording/controller';
 import type { RideAPI } from '../../src/recording/types';
+import { header } from '../../src/recording/fixtures.test-helper';
 
 declare global {
   interface Window {
@@ -47,6 +48,19 @@ function Fixture() {
       </p>
       {status.error && <p role="alert">{status.error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {!state && (
+        <button
+          className="button"
+          onClick={() =>
+            void recording.start(header().prescription.workout, 200).then(
+              () => setShowPlayer(true),
+              (cause: Error) => setNotice(cause.message),
+            )
+          }
+        >
+          Start synthetic ride
+        </button>
+      )}
       {showPlayer && state ? (
         <>
           <WorkoutPlayer

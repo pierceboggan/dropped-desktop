@@ -179,3 +179,27 @@ test('declining resume preserves the partial ride as terminal interrupted', asyn
     activeMs: 2000,
   });
 });
+
+test('real monotonic clocks keep a new ride recording across pause and resume', async () => {
+  await page.getByRole('button', { name: 'Start synthetic ride' }).click();
+  const activeRide = async () => {
+    const list = await page.evaluate(() => window.rideFixture.list());
+    return list.rides.find((ride) => ride.id !== header().id);
+  };
+  await expect
+    .poll(async () => (await activeRide())?.activeMs ?? 0)
+    .toBeGreaterThan(1000);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Save recording', exact: true })
+    .click();
+  const paused = await activeRide();
+  expect(paused?.status).toBe('paused');
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect
+    .poll(async () => (await activeRide())?.activeMs ?? 0)
+    .toBeGreaterThan(paused!.activeMs + 1000);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect((await activeRide())?.status).toBe('recording');
+});

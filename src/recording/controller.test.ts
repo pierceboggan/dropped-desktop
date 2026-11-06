@@ -56,6 +56,12 @@ function setup(
     player,
     recording,
     store,
+    setTime(
+      monotonicMs: number,
+      unixMs = epoch + Math.floor(monotonicMs - 10000),
+    ) {
+      time = { monotonicMs, unixMs };
+    },
     advance(ms: number, wallMs = ms) {
       time = {
         monotonicMs: time.monotonicMs + ms,
@@ -65,6 +71,96 @@ function setup(
     },
   };
 }
+it('keeps elapsed and active deltas consistent across fractional pauses and samples', async () => {
+  const { recording, player, store, setTime } = setup();
+  await recording.start(header().prescription.workout, 200);
+  setTime(10000.1);
+  recording.command('pause');
+  setTime(10000.51);
+  recording.command('resume');
+  setTime(11000.91);
+  player.tick();
+  expect(recording.getSnapshot().error).toBeNull();
+  expect(player.getSnapshot()?.status).toBe('running');
+  await recording.flush();
+  const saved = await store.read(header().id);
+  expect(saved).toMatchObject({
+    activeMs: 1001,
+    elapsedMs: 1001,
+    sampleCount: 1,
+  });
+});
+it('records fractional runtime ticks after asynchronous startup through interval completion', async () => {
+  const store = createRideStore(directory);
+  const context = setup({
+    ...store,
+    create: async (value) => {
+      const saved = await store.create(value);
+      context.setTime(10020.731);
+      return saved;
+    },
+    exportFit: async () => ({ cancelled: false }),
+  });
+  const { recording, player, setTime } = context;
+  await recording.start(header().prescription.workout, 200);
+  setTime(11021.35);
+  player.tick();
+  expect(recording.getSnapshot().error).toBeNull();
+  await recording.flush();
+  expect(await store.read(header().id)).toMatchObject({
+    activeMs: 1001,
+    elapsedMs: 1022,
+    sampleCount: 1,
+  });
+  for (let index = 2; index <= 120; index++) {
+    setTime(10020.731 + index * 1000.619);
+    player.tick();
+    expect(recording.getSnapshot().error).toBeNull();
+    if (index % 10 === 0) await recording.flush();
+  }
+  await recording.flush();
+  const saved = await store.read(header().id);
+  expect(saved).toMatchObject({
+    outcome: 'completed',
+    activeMs: 120000,
+    elapsedMs: 120021,
+  });
+  expect(saved.intervals.map((interval) => interval.activeMs)).toEqual([
+    60000, 60000,
+  ]);
+});
+it('retains millisecond checkpoints through fractional skips and recovery', async () => {
+  const first = setup();
+  await first.recording.start(header().prescription.workout, 200);
+  first.setTime(10000.19);
+  first.recording.command('pause');
+  first.setTime(10100.83);
+  first.recording.command('resume');
+  first.setTime(11101.46);
+  first.player.tick();
+  first.recording.command('skip');
+  first.recording.command('pause');
+  await first.recording.flush();
+  const saved = await createRideStore(directory).read(header().id);
+  expect(saved.intervals[0]).toMatchObject({
+    outcome: 'skipped',
+    activeMs: 1001,
+  });
+  first.recording.dispose();
+  const second = setup();
+  second.setTime(3_610_000.371);
+  second.recording.restore(saved);
+  second.setTime(3_620_000.813);
+  second.recording.command('resume');
+  second.setTime(3_621_001.437);
+  second.player.tick();
+  await second.recording.flush();
+  const resumed = await second.store.read(header().id);
+  expect(second.recording.getSnapshot().error).toBeNull();
+  expect(resumed.activeMs).toBe(saved.activeMs + 1001);
+  expect(resumed.elapsedMs).toBe(saved.elapsedMs + 1001);
+  expect(resumed.intervals[0]).toEqual(saved.intervals[0]);
+});
 it('coalesces telemetry, records pauses and keeps full-command skipped outcomes', async () => {
   const { player, recording, store, advance } = setup();
   await recording.start(header().prescription.workout, 200);
