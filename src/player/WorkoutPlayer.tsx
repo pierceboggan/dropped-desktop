@@ -112,7 +112,7 @@ export function WorkoutPlayer({
         event.target instanceof Element &&
         Boolean(
           event.target.closest(
-            'button, a, input, select, textarea, [contenteditable="true"], [role="slider"], [role="textbox"]',
+            'button, a, input, select, textarea, summary, [contenteditable="true"], [role="slider"], [role="textbox"]',
           ),
         );
       const action = playerShortcut(

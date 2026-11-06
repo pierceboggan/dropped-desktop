@@ -399,6 +399,12 @@ export default function App() {
     : null;
   const runtime = player.state;
   const active = runtime !== null && runtime.status !== 'ended';
+  const protectedRideId = active
+    ? runtime.id
+    : recording.status?.recording &&
+        (recording.status.recording.pending > 0 || recording.status.error)
+      ? recording.status.recording.summary.id
+      : undefined;
   const snapshot = devices.snapshot;
   return (
     <div className="app-shell">
@@ -683,7 +689,7 @@ export default function App() {
               <History
                 api={recording.api}
                 onResume={restoreRide}
-                activeRideId={active ? runtime.id : undefined}
+                activeRideId={protectedRideId}
                 renderFeedback={feedbackFor}
               />
             ) : (

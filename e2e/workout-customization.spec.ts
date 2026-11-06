@@ -35,12 +35,14 @@ async function open(mode = 'edit') {
   await mkdir(temporary, { recursive: true });
   dataDir = await mkdtemp(path.join(temporary, 'synthetic-customization-'));
   const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key, value]) =>
+    Object.entries(process.env).filter((entry): entry is [string, string] => {
+      const [key, value] = entry;
+      return (
         value !== undefined &&
-        !['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS'].includes(key),
-    ),
-  ) as Record<string, string>;
+        !['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS'].includes(key)
+      );
+    }),
+  );
   app = await _electron.launch({
     args: [
       ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
@@ -53,6 +55,11 @@ async function open(mode = 'edit') {
     },
   });
   page = await app.firstWindow();
+  expect(
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].isVisible(),
+    ),
+  ).toBe(process.env.DROPPED_BACKGROUND_TESTS !== '1');
   page.on('pageerror', (error) => failures.push(error.message));
   await expect(page.getByRole('dialog')).toBeVisible();
 }

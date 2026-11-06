@@ -4,7 +4,7 @@ import {
   type RiderState,
   type RideSession,
 } from './domain';
-import { planSessionConflict } from './planning';
+import { MIN_DEMANDING_SPACING_DAYS, planSessionConflict } from './planning';
 
 export function sessionConflict(
   state: RiderState,
@@ -69,13 +69,16 @@ export function scheduleConflict(
       if (conflict) return conflict;
     }
     for (const member of candidate.sessions.filter((session) =>
-      plan.sessionIds.includes(session.id),
+      plan.weeks.some((week) => week.startDate === monday(session.date)),
     )) {
       const gap = Math.abs(
         Date.parse(`${member.date}T12:00:00Z`) -
           Date.parse(`${ride.date}T12:00:00Z`),
       );
-      if (monday(member.date) !== monday(ride.date) && gap >= 3 * 86_400_000)
+      if (
+        monday(member.date) !== monday(ride.date) &&
+        gap >= MIN_DEMANDING_SPACING_DAYS * 86_400_000
+      )
         continue;
       const conflict = sessionConflict(candidate, member);
       if (conflict) return conflict;

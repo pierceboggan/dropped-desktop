@@ -1133,7 +1133,8 @@ test('workspace colors preserve contrast for selection, hover, chart fills and s
       await contrast(bar, 'fill', 3);
   }
   await navigation.click();
-  await contrast(page.locator('.filter-tabs .selected'));
+  for (const selection of await page.locator('.filter-tabs .selected').all())
+    await contrast(selection);
   for (const category of [
     'endurance',
     'tempo',
