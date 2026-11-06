@@ -90,3 +90,26 @@ The planner owns the plan contract and constraint validation. The workout player
 owns application routing. The adaptation engine consumes those contracts and
 owns its proposal and receipt format; it does not generate a competing plan or
 infer completed rides from the calendar.
+
+## Verification
+
+Run focused logic and persistence checks with
+`npm test -- --run src/adaptationBounds.test.ts src/adaptationData.test.ts src/adaptations.test.ts src/storage.test.ts`.
+They exercise missing and unfinished rides, exact percentage boundaries,
+recovery and capacity constraints, evidence reuse across plans, immutable
+personal prescriptions, stale inputs, and undo after canonical schema reloads.
+
+Build the production app with `npm run build`, then run
+`DROPPED_BACKGROUND_TESTS=1 npx playwright test e2e/adaptations.spec.ts`.
+These tests use synthetic v2 files in temporary data folders and completed
+recordings written through the actual Electron bridge. They cover optional
+History feedback without automatic approval, explicit missed-session reporting,
+acceptance, offline restart and undo, failed writes with retry, and rejection of
+a newer on-disk calendar edit. Accessibility scans cover feedback and review;
+the feedback test also checks the 900x650 layout.
+
+Set `DROPPED_EVIDENCE_DIR` to a private absolute folder to retain synthetic
+screenshots. Use the supported Node version from package.json. These checks
+establish software behavior; training effectiveness and individual safety
+require separate evaluation. Real sensor use and manual screen-reader testing
+remain outside these fixtures.

@@ -132,11 +132,11 @@ Runtime PNG/ICO files are copied to the package's `resources/icons/` directory, 
 
 The generated assets are committed, so normal builds need no image-processing tools. To regenerate them, use Python 3 with Pillow 11.3.0 and run `python3 scripts/generate-icons.py`. The script verifies the approved source hash before resizing; it preserves framing and colors without cropping or adding a background.
 
-`npm run test:package` builds into the separate `release/icon-check/` directory, verifies the macOS bundle icon and Bluetooth usage descriptions or Windows executable icon resources, and launches isolated packaged-app icon and simulated Bluetooth smoke tests. It leaves other bundles and rider data untouched.
+`npm run test:package` builds into the separate `release/icon-check/` directory, verifies the macOS bundle icon and Bluetooth usage descriptions or Windows executable icon resources, and exercises the production features in isolated packaged-app tests with synthetic devices and rider data. It leaves other bundles and rider data untouched.
 
 The Electron E2E suite launches the production build with isolated synthetic rider data. It checks offline behavior and persistence by closing and reopening the desktop process. See [the coverage matrix](docs/testing.md) for exact coverage, performance measurement definitions, and manual review limits.
 
-GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, checks TypeScript and Electron syntax, verifies formatting, runs domain tests, builds, and exercises Electron. Each platform also packages the app and runs icon and simulated Bluetooth smoke tests. Failure screenshots/traces, axe reports, and performance measurements stay in private Actions artifacts for seven days.
+GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, checks TypeScript and Electron syntax, verifies formatting, runs unit tests, builds, and exercises Electron. Each platform also packages the app and runs the isolated production cases. Failure screenshots/traces, axe reports, and performance measurements stay in private Actions artifacts for seven days.
 
 ## Structure
 
