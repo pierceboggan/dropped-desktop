@@ -30,6 +30,7 @@ export class RideRecorder {
   private saved: RideSummary;
   private error: string | null = null;
   private flight: Promise<void> | null = null;
+  private unacknowledged: RideEvent[] | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private listeners = new Set<() => void>();
   private snapshot: RecordingStatus;
@@ -119,7 +120,9 @@ export class RideRecorder {
   private async drain() {
     try {
       while (this.pending.length) {
-        const batch = this.pending.slice(0, MAX_BATCH);
+        const batch =
+          this.unacknowledged ??
+          (this.unacknowledged = this.pending.slice(0, MAX_BATCH));
         const saved = await this.api.append(this.summary.id, batch);
         if (saved.lastSeq !== batch[batch.length - 1].seq)
           throw new Error(
@@ -127,6 +130,7 @@ export class RideRecorder {
           );
         this.saved = saved;
         this.pending.splice(0, batch.length);
+        this.unacknowledged = null;
         this.error = null;
         this.publish();
       }

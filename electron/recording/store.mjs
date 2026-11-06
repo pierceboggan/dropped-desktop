@@ -249,6 +249,8 @@ export function createRideStore(directory, { io = fs } = {}) {
             } finally {
               await handle.close();
             }
+            if (events.some((event) => event.type === 'recover')) live.add(id);
+            remember(id, state);
             return present(state);
           }
           if (

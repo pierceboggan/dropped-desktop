@@ -142,4 +142,46 @@ describe('durable ride journal', () => {
     ).rejects.toThrow('different prescription');
     expect((await store.read(header().id)).lastSeq).toBe(2);
   });
+
+  it('restores live bookkeeping after an ambiguously committed recovery is retried', async () => {
+    const first = createRideStore(directory);
+    await first.create(header());
+    await first.append(header().id, [sample()]);
+    let fail = true;
+    const open = vi.fn(fs.open).mockImplementation(async (...args) => {
+      const handle = await fs.open(...args);
+      if (args[1] === 'a' && fail) {
+        fail = false;
+        vi.spyOn(handle, 'sync').mockRejectedValueOnce(
+          new Error('Synthetic recovery sync failure'),
+        );
+      }
+      return handle;
+    });
+    const store = createRideStore(directory, { io: { ...fs, open } });
+    const recover = {
+      seq: 2,
+      at: epoch + 3600000,
+      elapsedMs: 1000,
+      activeMs: 1000,
+      type: 'recover' as const,
+    };
+    await expect(store.append(header().id, [recover])).rejects.toThrow(
+      'recovery sync failure',
+    );
+    expect(await store.append(header().id, [recover])).toMatchObject({
+      status: 'recording',
+      recoverable: false,
+      lastSeq: 2,
+    });
+    await expect(
+      store.append(header().id, [
+        {
+          ...sample(3, 3601000),
+          elapsedMs: 2000,
+          activeMs: 2000,
+        },
+      ]),
+    ).resolves.toMatchObject({ lastSeq: 3, activeMs: 2000 });
+  });
 });

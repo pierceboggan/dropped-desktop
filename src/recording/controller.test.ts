@@ -156,3 +156,78 @@ it('records a wall-clock discontinuity as paused without backdating below prior 
   expect(saved.activeMs).toBe(1000);
   expect(saved.lastRecordedAt).toBe(epoch + 1000);
 });
+
+it('retries the exact ambiguous batch before newer events that arrived in flight', async () => {
+  const store = createRideStore(directory);
+  let rejectAcknowledgement: (() => void) | undefined;
+  let committed: (() => void) | undefined;
+  const didCommit = new Promise<void>((resolve) => {
+    committed = resolve;
+  });
+  let fail = false;
+  const append = vi.fn(async (id, events) => {
+    const saved = await store.append(id, events);
+    if (fail) {
+      fail = false;
+      committed?.();
+      await new Promise<void>((_resolve, reject) => {
+        rejectAcknowledgement = () =>
+          reject(new Error('Synthetic lost acknowledgement'));
+      });
+    }
+    return saved;
+  });
+  const { recording, player, advance } = setup({
+    ...store,
+    append,
+    exportFit: async () => ({ cancelled: false }),
+  });
+  await recording.start(header().prescription.workout, 200);
+  advance(1000);
+  fail = true;
+  const flight = recording.flush();
+  await didCommit;
+  advance(1000);
+  rejectAcknowledgement?.();
+  await expect(flight).rejects.toThrow('lost acknowledgement');
+  await recording.retry();
+  expect(append.mock.calls[1]).toEqual(append.mock.calls[2]);
+  expect(player.getSnapshot()?.status).toBe('paused');
+  expect(await store.read(header().id)).toMatchObject({
+    activeMs: 2000,
+    status: 'paused',
+  });
+  recording.command('resume');
+  advance(1000);
+  await recording.flush();
+  expect((await store.read(header().id)).activeMs).toBe(3000);
+});
+
+it('keeps restored paused skips paused until an explicit resume', async () => {
+  const first = setup();
+  await first.recording.start(header().prescription.workout, 200);
+  first.advance(1000);
+  await first.recording.flush();
+  first.recording.dispose();
+  const saved = await createRideStore(directory).read(header().id);
+  const second = setup();
+  second.advance(3600000);
+  second.recording.restore(saved);
+  second.advance(10000);
+  second.recording.command('skip');
+  await second.recording.flush();
+  expect(second.player.getSnapshot()?.status).toBe('paused');
+  expect(await second.store.read(header().id)).toMatchObject({
+    status: 'paused',
+    intervalIndex: 1,
+    activeMs: 1000,
+    elapsedMs: 1000,
+  });
+  second.recording.command('resume');
+  second.advance(1000);
+  await second.recording.flush();
+  expect(await second.store.read(header().id)).toMatchObject({
+    activeMs: 2000,
+    status: 'recording',
+  });
+});

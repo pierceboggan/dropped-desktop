@@ -267,7 +267,10 @@ export class RecordingController {
             now.unixMs,
             this.recorder!.getSnapshot().summary.lastRecordedAt,
           ),
-          monotonicMs: state.lastClock.monotonicMs,
+          monotonicMs:
+            event.type === 'resumed'
+              ? state.lastClock.monotonicMs
+              : now.monotonicMs,
         };
         this.recovering = false;
         inputs.push({
@@ -277,6 +280,14 @@ export class RecordingController {
           activeMs: Math.round(event.activeElapsedMs),
           executionSequence: state.sequence,
         });
+        if (state.status === 'paused')
+          inputs.push({
+            type: 'pause',
+            at: this.anchor.unixMs,
+            elapsedMs: this.elapsedBase,
+            activeMs: Math.round(event.activeElapsedMs),
+            executionSequence: state.sequence,
+          });
         if (event.type === 'resumed') continue;
       }
       const now = this.clock();
