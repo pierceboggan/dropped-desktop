@@ -54,6 +54,10 @@ reduction even when that ride ended early. An early stop with manageable effort
 does not explain why the ride stopped and supplies no reason to shorten work.
 Suggestions target a plan-generated session on a future date within seven days.
 Manual additions and sessions with recordings are protected.
+Recorded rides prescribed as demanding also protect the planner's two clear
+calendar days of recovery, including rides outside the plan. This conservative
+check uses the saved prescription and does not infer achieved intensity from
+missing sensors.
 
 The engine chooses the smallest qualifying catalogue replacement. When none
 fits, it leaves the plan unchanged and explains that limit. The current version
@@ -69,6 +73,9 @@ Accepting a suggestion rechecks the current plan, its constraints, the target
 session, and the supporting ride/feedback evidence. A changed or expired input
 requires a fresh review. Repeated acceptance must not apply the same change
 twice.
+Canonical comparison tolerates object-key ordering changes during disk reloads
+while retaining snapshot, interval-outcome and feedback checks. A later plan
+cannot reuse a finalized ride revision to compound the same reduction.
 
 The accepted edit and its before/after receipt must persist together. Undo checks
 that the target still matches the accepted edit, restores only that edit, and

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultProfile,
   duration,
+  riderStateV2Schema,
   workoutById,
   type RideSession,
 } from './domain';
@@ -317,6 +318,15 @@ describe('capacity and recovery guards', () => {
     value.sessions[1].date = '2026-11-10';
     expect(reviewAdaptations(value, now).proposal).toBeNull();
   });
+
+  it('counts actual hard rides outside the plan when preserving recovery space', () => {
+    const value = context();
+    value.sessions[0].workoutId = 'tempo-60';
+    value.rides[0] = ride('hard', '2026-11-07', 'tempo-60');
+    expect(reviewAdaptations(value, now).proposal).toBeNull();
+    value.sessions[0].date = '2026-11-10';
+    expect(reviewAdaptations(value, now).proposal?.direction).toBe('reduce');
+  });
 });
 
 describe('explicit acceptance, freshness and undo', () => {
@@ -391,6 +401,68 @@ describe('explicit acceptance, freshness and undo', () => {
     expect(() =>
       undoAdaptation(reducedCapacity, changed.receipts[0].id, now),
     ).toThrow('Undo is blocked');
+    const newGoal = {
+      ...value,
+      ...changed,
+      profile: { ...value.profile, goal: 'consistency' as const },
+    };
+    expect(() => undoAdaptation(newGoal, changed.receipts[0].id, now)).toThrow(
+      'Your goal changed',
+    );
+  });
+
+  it('accepts and undoes unchanged data across canonical schema reloads', () => {
+    const value = context();
+    const personalId = 'personal-00000000-0000-4000-8000-000000000001';
+    value.sessions[0] = {
+      ...value.sessions[0],
+      workoutId: personalId,
+      workoutSnapshot: {
+        ...snapshotWorkout(workoutById('endurance-75')),
+        id: personalId,
+        name: 'Synthetic personal ride',
+        revision: 3,
+      },
+    };
+    // Deliberately use a different key order from the persisted session schema.
+    value.sessions[0] = {
+      workoutSnapshot: value.sessions[0].workoutSnapshot,
+      ...value.sessions[0],
+    };
+    const proposal = reviewAdaptations(value, now).proposal!;
+    const reload = (current: AdaptationContext): AdaptationContext => {
+      const state = riderStateV2Schema.parse(
+        JSON.parse(
+          JSON.stringify({
+            version: 2,
+            profile: current.profile,
+            sessions: current.sessions,
+            planStart: current.plan!.input.startDate,
+            trainingPlans: [current.plan],
+            personalWorkouts: [],
+            favoriteWorkoutIds: [],
+            effortFeedback: current.feedback,
+            adaptationReceipts: current.receipts,
+          }),
+        ),
+      );
+      return {
+        ...current,
+        sessions: state.sessions,
+        profile: state.profile,
+        plan: state.trainingPlans[0],
+        feedback: state.effortFeedback,
+        receipts: state.adaptationReceipts,
+      };
+    };
+    const changed = acceptAdaptation(reload(value), proposal, now);
+    const restored = undoAdaptation(
+      reload({ ...value, ...changed }),
+      changed.receipts[0].id,
+      now + 1,
+    );
+    expect(restored.sessions).toEqual(value.sessions);
+    expect(restored.receipts[0].undoneAt).toBe(now + 1);
   });
 
   it('blocks repeated weekly increases, including after undo', () => {
