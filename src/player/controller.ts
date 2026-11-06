@@ -1,5 +1,6 @@
 import type { RideSession, Workout } from '../domain';
 import { captureWorkout, startExecution, updateExecution } from './engine';
+import { restoreExecution } from './recovery';
 import type {
   ClockSample,
   ExecutionCommand,
@@ -54,6 +55,14 @@ export class PlayerController {
         this.clock(),
       ),
     );
+  }
+  restore(recovery: unknown) {
+    if (this.state && this.state.status !== 'ended')
+      throw new Error(
+        'Finish or cancel the current workout before restoring another.',
+      );
+    this.state = restoreExecution(recovery, this.clock());
+    this.listeners.forEach((listener) => listener());
   }
   dispatch = (command: ExecutionCommand) => {
     if (!this.state)

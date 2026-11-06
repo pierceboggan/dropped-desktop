@@ -18,7 +18,7 @@ export type IntervalResult = Readonly<{
   activeElapsedMs: number;
 }>;
 export type EndReason = 'completed' | 'finished' | 'cancelled';
-export type PauseReason = 'user' | 'clock-gap';
+export type PauseReason = 'user' | 'clock-gap' | 'recovery';
 export type ExecutionState = Readonly<{
   id: string;
   snapshot: ExecutionSnapshot;
@@ -34,6 +34,21 @@ export type ExecutionState = Readonly<{
   lastClock: ClockSample;
   sequence: number;
 }>;
+
+export type ExecutionRecovery = Pick<
+  ExecutionState,
+  | 'id'
+  | 'snapshot'
+  | 'startedAt'
+  | 'intervalIndex'
+  | 'intervalElapsedMs'
+  | 'activeElapsedMs'
+  | 'results'
+  | 'sequence'
+> & {
+  recoverable: true;
+  endReason: null;
+};
 
 export type ExecutionEventDetails =
   | { type: 'started'; snapshot: ExecutionSnapshot }

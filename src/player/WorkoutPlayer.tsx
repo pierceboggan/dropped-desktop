@@ -45,10 +45,12 @@ function Metric({
         </strong>
         <span>{unit}</span>
       </dd>
-      <p className={reading.status === 'fresh' ? 'player-fresh' : ''}>
-        {readingStatus[reading.status]}
-      </p>
-      {reading.source && <small>{reading.source}</small>}
+      <dd className="player-reading-note">
+        <p className={reading.status === 'fresh' ? 'player-fresh' : ''}>
+          {readingStatus[reading.status]}
+        </p>
+        {reading.source && <small>{reading.source}</small>}
+      </dd>
     </div>
   );
 }
@@ -171,6 +173,13 @@ export function WorkoutPlayer({
           has no riding credit.
         </p>
       )}
+      {state.pauseReason === 'recovery' && (
+        <p className="player-notice">
+          Restored at the last saved position. Reconnect your devices, then
+          choose Resume when ready. Time while the app was closed has no riding
+          credit. Trainer control requires separate consent.
+        </p>
+      )}
       {ended ? (
         <section className="player-result" aria-label="Workout result">
           {state.endReason === 'completed' ? (
@@ -226,11 +235,13 @@ export function WorkoutPlayer({
                     </strong>
                     <span>{target === null ? '% FTP' : 'W'}</span>
                   </dd>
-                  <p>
-                    {target === null
-                      ? 'Set FTP in your profile for watts'
-                      : `${block.intensity}% of ${ftp} W FTP`}
-                  </p>
+                  <dd className="player-reading-note">
+                    <p>
+                      {target === null
+                        ? 'Set FTP in your profile for watts'
+                        : `${block.intensity}% of ${ftp} W FTP`}
+                    </p>
+                  </dd>
                 </div>
                 <Metric
                   label="Actual power"

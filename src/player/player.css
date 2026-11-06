@@ -99,6 +99,10 @@
 .player-target dd {
   color: var(--accent);
 }
+.player-metric .player-reading-note {
+  display: block;
+  margin: 0;
+}
 .player-supporting dd strong {
   font-size: 28px;
 }
@@ -197,5 +201,25 @@
   }
   .player-supporting dd strong {
     font-size: 26px;
+  }
+}
+@media (max-height: 700px) {
+  .workout-player {
+    gap: 12px;
+  }
+  .player-heading h1 {
+    font-size: 24px;
+    margin-bottom: 4px;
+  }
+  .player-power {
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+  }
+  .player-readings,
+  .player-countdown {
+    padding: 14px;
+  }
+  .player-countdown {
+    gap: 8px;
   }
 }

@@ -1,6 +1,6 @@
 # Desktop coverage and review guide
 
-All fixtures use synthetic riders in temporary, isolated data folders. The suite opens the production Electron app, writes through its preload/IPC bridge, and relaunches it to verify disk persistence.
+All fixtures use synthetic riders in temporary, isolated data folders. The main desktop suite opens the production Electron app, writes through its preload/IPC bridge, and relaunches it to verify disk persistence. The player component suite uses a separate Electron fixture described below.
 
 ## Coverage matrix
 
@@ -26,6 +26,16 @@ All fixtures use synthetic riders in temporary, isolated data folders. The suite
 Domain tests additionally enumerate all 127 nonempty availability patterns at five time budgets. They check daily and weekly limits, reduced final-week volume, at most one demanding session, new-rider behavior and selection from the original starter pool. Catalogue checks cover 60 unique IDs, names and numeric interval recipes, independently listed duration totals, finite positive blocks, zone-appropriate main work, progressive warm-ups for demanding rides, duration variety within every zone, and compatibility with all nine original prescriptions.
 
 Expanded-library E2E cases exercise every category and count, combined duration and purpose searches, an empty result and reset, and retained filters after details. They compare every card duration with its validated recipe. A 900x650 case checks that the zone controls remain reachable without document overflow. An offline case loads all original saved IDs, schedules VO2 work, edits it to Threshold, verifies disk persistence across restart, and checks above-FTP chart bounds, percentage targets, effort cues and watt targets with optional FTP. Named screenshots use only synthetic rider data.
+
+## Player component coverage
+
+`src/player/` owns execution and its controlled UI. Its clock counts elapsed `performance.now()` time while running. Delayed observations up to five seconds cross interval boundaries at their exact elapsed positions. Longer gaps, a backwards monotonic clock, or a wall/monotonic delta difference over two seconds pause at the last observation and credit none of the gap. This conservative policy covers platforms where the monotonic clock stops during sleep. Timely observations continue across app-page navigation. Paused and skipped time never counts as completed work.
+
+Unit tests cover interval boundaries, pause/resume, skip/finish/cancel, optional FTP, telemetry expiry, immutable prescriptions, and ordered event delivery. Recovery tests serialize unfinished checkpoints and restore them paused with the original identity and event sequence. They verify downtime exclusion, no replay at interval boundaries, rejection of terminal/corrupt checkpoints, and explicit resume. Recording owns durable files and the recovery offer; these tests exercise the player side of that boundary.
+
+`e2e/player.spec.ts` mounts the production player component and hook in an isolated Electron fixture served over loopback. It checks keyboard controls, navigation while timing continues, suspended timers, paused recovery with explicit resume, missing FTP, stale/disconnected readings, and axe at 1440x960 and 900x650 renderer sizes. The fixture labels every screenshot **SIMULATED MEASUREMENTS** and never connects to sensors. Its pages and temporary data directories remain separate from the production app. Run it with `npx playwright test e2e/player.spec.ts`.
+
+The fixture establishes component behavior. Library launch, the shared device controller, durable recording recovery, and ERG consent still require integrated-app coverage after their shared changes land. Real sleep/wake on each OS, physical sensor timing, and screen-reader announcements require manual review.
 
 ## Commands
 
