@@ -20,7 +20,8 @@
     "test": "vitest run",
     "test:desktop": "npm run build && playwright test",
     "test:performance": "npm run build && playwright test --grep performance",
-    "test:package": "npm run build && node scripts/test-package.mjs",
+    "test:package": "npm run test:package-icons && npm run build && node scripts/test-package.mjs",
+    "test:package-icons": "node --test scripts/windows-icon.test.mjs",
     "package": "npm run build && electron-builder --dir"
   },
   "dependencies": {
