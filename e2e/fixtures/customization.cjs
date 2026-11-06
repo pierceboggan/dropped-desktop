@@ -2,7 +2,7 @@ const { app, BrowserWindow } = require('electron');
 app.setPath('userData', process.env.DROPPED_TEST_DATA);
 app.whenReady().then(async () => {
   const window = new BrowserWindow({
-    show: false,
+    show: process.env.DROPPED_BACKGROUND_TESTS !== '1',
     width: 1050,
     height: 850,
     webPreferences: {
