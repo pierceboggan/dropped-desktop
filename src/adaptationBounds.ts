@@ -1,4 +1,5 @@
 import { duration, type Workout } from './domain';
+import { workoutCategory } from './personal-workouts';
 
 export const ADAPTATION_LIMITS = {
   reductionMin: 0.1,
@@ -37,7 +38,7 @@ export function withinAdaptationBounds(
   if (
     !valid(before) ||
     !valid(after) ||
-    before.category !== after.category ||
+    workoutCategory(before) !== workoutCategory(after) ||
     peak(after) > peak(before)
   )
     return false;
@@ -51,7 +52,7 @@ export function withinAdaptationBounds(
     );
 
   return (
-    before.category === 'endurance' &&
+    workoutCategory(before) === 'endurance' &&
     change > 0 &&
     change <= ADAPTATION_LIMITS.increaseMinutes &&
     change <= minutes * ADAPTATION_LIMITS.increaseFraction &&
@@ -66,8 +67,10 @@ export function boundedAlternatives(
   catalogue: readonly Workout[],
 ): Workout[] {
   return catalogue
-    .filter((candidate) =>
-      withinAdaptationBounds(current, candidate, direction),
+    .filter(
+      (candidate) =>
+        candidate.id !== current.id &&
+        withinAdaptationBounds(current, candidate, direction),
     )
     .sort(
       (a, b) =>

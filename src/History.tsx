@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   Download,
@@ -27,11 +27,13 @@ export default function History({
   onResume,
   activeRideId,
   onRideChanged,
+  renderFeedback,
 }: {
   api: RideAPI;
   onResume: (ride: RideSummary) => void | Promise<void>;
   activeRideId?: string;
   onRideChanged?: () => void;
+  renderFeedback?: (ride: RideSummary) => ReactNode;
 }) {
   const [history, setHistory] = useState<RideList>({ rides: [], errors: [] });
   const [selected, setSelected] = useState<RideSummary | null>(null);
@@ -343,6 +345,7 @@ export default function History({
             missing metric readings. The last durable save was{' '}
             {timestamp(selected.lastRecordedAt)}.
           </p>
+          {renderFeedback?.(selected)}
         </>
       )}
     </section>

@@ -344,10 +344,6 @@ export class RecordingController {
     ) {
       const devices = this.devices();
       const at = Math.round(this.anchor.unixMs + elapsedMs - this.elapsedBase);
-      const hrSource =
-        devices.heartRate.status === 'connected' && devices.heartRate.heartRate
-          ? devices.heartRate
-          : devices.trainer;
       inputs.push({
         type: 'sample',
         at,
@@ -367,8 +363,8 @@ export class RecordingController {
           state.lastClock.monotonicMs,
         ),
         heartRate: readingAt(
-          hrSource.heartRate ?? null,
-          hrSource.status === 'connected',
+          devices.heartRate.heartRate ?? null,
+          devices.heartRate.status === 'connected',
           this.anchor,
           state.lastClock.monotonicMs,
         ),

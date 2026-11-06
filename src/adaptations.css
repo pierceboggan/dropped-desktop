@@ -1,0 +1,74 @@
+.adaptation-panel {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 24px;
+  margin-block: 20px;
+}
+
+.adaptation-panel h2 {
+  margin-top: 0;
+}
+
+.adaptation-panel fieldset {
+  margin-block: 20px;
+}
+
+.adaptation-panel legend {
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.adaptation-efforts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.adaptation-effort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  padding: 12px;
+  cursor: pointer;
+}
+
+.adaptation-effort input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.adaptation-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-block: 16px;
+}
+
+.adaptation-comparison dt {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.adaptation-comparison dd {
+  margin: 0;
+}
+
+.adaptation-panel .form-actions {
+  flex-wrap: wrap;
+}
+
+.adaptation-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 12px;
+}
+
+.adaptation-panel details {
+  margin-block: 24px;
+}
