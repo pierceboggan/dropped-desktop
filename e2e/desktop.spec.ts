@@ -843,12 +843,14 @@ test('offline reload, IPC limits, sandbox and denied navigation preserve the des
       process: typeof Reflect.get(window, 'process'),
       api: Object.keys(window.dropped ?? {}),
       bluetoothApi: Object.keys(window.dropped?.bluetooth ?? {}),
+      rideApi: Object.keys(window.dropped?.rides ?? {}),
     })),
   ).toEqual({
     require: 'undefined',
     process: 'undefined',
-    api: ['read', 'write', 'bluetooth'],
+    api: ['read', 'write', 'rides', 'bluetooth'],
     bluetoothApi: ['begin', 'choose', 'end', 'onDevices'],
+    rideApi: ['create', 'append', 'list', 'read', 'exportFit'],
   });
   expect(
     await page.evaluate(async () => {
@@ -1131,7 +1133,8 @@ test('workspace colors preserve contrast for selection, hover, chart fills and s
       await contrast(bar, 'fill', 3);
   }
   await navigation.click();
-  await contrast(page.locator('.filter-tabs .selected'));
+  for (const selection of await page.locator('.filter-tabs .selected').all())
+    await contrast(selection);
   for (const category of [
     'endurance',
     'tempo',

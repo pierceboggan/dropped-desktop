@@ -7,6 +7,7 @@ const {
   net,
   session,
   nativeImage,
+  dialog,
 } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -62,7 +63,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     const iconPath = path.join(
       app.isPackaged
         ? process.resourcesPath
@@ -128,22 +129,55 @@ if (!app.requestSingleInstanceLock()) {
       }
       const parsed = JSON.parse(data);
       if (
-        parsed.version !== 1 ||
+        parsed?.version !== 2 ||
         !parsed.profile ||
-        !Array.isArray(parsed.sessions)
+        ![
+          parsed.sessions,
+          parsed.personalWorkouts,
+          parsed.favoriteWorkoutIds,
+          parsed.trainingPlans,
+          parsed.effortFeedback,
+          parsed.adaptationReceipts,
+        ].every(Array.isArray)
       ) {
         throw new Error('Unsupported rider data.');
       }
       const write = writeQueue.then(async () => {
-        await fs.mkdir(path.dirname(statePath), { recursive: true });
+        await fs.mkdir(path.dirname(statePath), {
+          recursive: true,
+          mode: 0o700,
+        });
         const temporary = `${statePath}.tmp`;
-        await fs.writeFile(temporary, data, { encoding: 'utf8', mode: 0o600 });
+        const handle = await fs.open(temporary, 'w', 0o600);
+        try {
+          await handle.writeFile(data, 'utf8');
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
         await fs.rename(temporary, statePath);
+        if (process.platform !== 'win32') {
+          const directory = await fs.open(path.dirname(statePath), 'r');
+          try {
+            await directory.sync();
+          } finally {
+            await directory.close();
+          }
+        }
       });
       writeQueue = write.catch((error) =>
         console.error('Rider data write failed:', error.message),
       );
       await write;
+    });
+
+    const { registerRideIPC } = await import('./recording/ipc.mjs');
+    registerRideIPC({
+      ipcMain,
+      dialog,
+      trustedSender,
+      getWindow: () => window,
+      userData: app.getPath('userData'),
     });
 
     createWindow = () => {

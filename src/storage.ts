@@ -1,5 +1,6 @@
-import { stateSchema, type RiderState } from './domain';
+import { riderStateV2Schema, stateSchema, type RiderState } from './domain';
 import type { BluetoothBridge } from './bluetooth/controller';
+import type { RideAPI } from './recording/types';
 
 declare global {
   interface Window {
@@ -7,6 +8,7 @@ declare global {
       read: () => Promise<string | null>;
       write: (value: string) => Promise<void>;
       bluetooth: BluetoothBridge;
+      rides: RideAPI;
     };
   }
 }
@@ -24,7 +26,7 @@ export async function loadState(): Promise<RiderState | null> {
   return result.data;
 }
 export async function saveState(state: RiderState): Promise<void> {
-  const value = JSON.stringify(stateSchema.parse(state));
+  const value = JSON.stringify(riderStateV2Schema.parse(state));
   if (window.dropped) await window.dropped.write(value);
   else localStorage.setItem(KEY, value);
 }
