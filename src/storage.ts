@@ -1,10 +1,12 @@
 import { stateSchema, type RiderState } from './domain';
+import type { BluetoothBridge } from './bluetooth/controller';
 
 declare global {
   interface Window {
     dropped?: {
       read: () => Promise<string | null>;
       write: (value: string) => Promise<void>;
+      bluetooth: BluetoothBridge;
     };
   }
 }
