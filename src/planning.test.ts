@@ -377,7 +377,7 @@ describe('safe append and protected calendars', () => {
         preview,
         [
           {
-            ...existing,
+            ...state.sessions[0],
             workoutSnapshot: snapshotWorkout({
               ...personal,
               revision: 2,
