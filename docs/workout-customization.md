@@ -16,6 +16,19 @@ targets from 0 to 120% FTP. Workouts contain 1 to 256 intervals and total 5 to 3
 minutes. The local collection permits up to 200 personal workouts. The displayed
 training zone follows the highest target.
 
+## Using the library
+
+Open a workout and choose **Duplicate workout** to create an editable personal
+copy. **Edit personal workout** updates that source for future schedules.
+The library's **Personal** and **Favorites** filters work together with the zone,
+duration and text filters. **Add favorite** and **Remove favorite** save locally.
+**Import ZWO** opens a file picker and requires review before saving.
+
+Existing scheduled rides display their saved name and prescription after the
+source changes. Editing their date or notes retains that snapshot. A new schedule
+captures the current revision. A scheduled personal workout also remains usable
+when its source is absent from the library.
+
 ## Shortening
 
 Shortening produces a proposal that requires approval, followed by a save.
@@ -34,10 +47,9 @@ has an unknown role and disables automatic shortening. Missing roles also disabl
 automatic shortening. Roles are editing metadata, separate from a scheduled
 prescription snapshot.
 
-Mixed-zone main work,
-such as over-under intervals, is refused because shortening only one zone would
-change its pattern. Targets that exceed
-these limits are refused with the shortest supported duration. The rule protects
+Mixed-zone main work, such as over-under intervals, is refused because shortening
+only one zone would change its pattern. Targets that exceed these limits are
+refused with the shortest supported duration. The rule protects
 the structure of the existing session; it does not promise equivalent training
 benefit or assess a rider's health/readiness. Manual edits remain the rider's
 responsibility.
@@ -79,7 +91,7 @@ and the observed field inventory in the
 These are community-maintained references, rather than a complete official
 Zwift schema. Tests use synthetic recipes written for this repository.
 
-## Integration ownership
+## Persistence
 
 `personal-workouts.ts` exports the schemas, clone/lookup helpers, revision-aware
 save transformation and favorite toggle. `WorkoutCustomization` is controlled:
@@ -87,10 +99,32 @@ pass an editable personal draft (use `duplicateWorkout` for a built-in), or
 `initial={null}` to import. Its `onSave` callback belongs to the existing state
 writer. It never writes storage itself.
 
-The recording integration owns the single rider-state v2 migration, defaults for
-`personalWorkouts` and `favoriteWorkoutIds`, and session validation. Validate that
-favorites resolve within that state's catalogue, personal sessions have a
-matching snapshot, and session IDs remain unique. Library lookups use
+The single rider-state v2 migration preserves v1 calendar/profile values and adds
+empty collections for personal definitions and favorites. Loading v1 data leaves
+its original file untouched until the next successful save. State validation
+requires favorites to resolve within the current catalogue, personal sessions to
+carry matching snapshots, and unique session IDs. Library lookups use
 `findWorkout(id, personalWorkouts)`; calendar, capacity and player lookups use
-`resolveSessionWorkout(session)`. Rebuilding a starter calendar must preserve
-personal definitions/favorites while replacing only the intended calendar data.
+`resolveSessionWorkout(session)`. Rebuilding a starter calendar preserves
+personal definitions/favorites.
+
+## Coverage
+
+`src/personal-workout-persistence.test.ts` checks migration and exact source/snapshot
+round-trips through both browser local storage and the desktop bridge. It includes
+imported roles, favorite IDs and capacity calculations after a source edit.
+
+`e2e/personal-library.spec.ts` uses the production Electron app with isolated
+synthetic rider files and offline networking. It exercises duplicate/edit/shorten
+approval, favorite filtering/removal, new-versus-existing scheduled revisions,
+notes/date edits, missing source definitions and restart persistence. The import
+flow rejects DTDs, requires explicit review, preserves exact supported intervals,
+and renders HTML-like descriptions as text.
+
+`e2e/workout-customization.spec.ts` covers the controlled editor's refusal and
+failed-save behavior. Fixture windows follow `DROPPED_BACKGROUND_TESTS=1` for
+background runs on shared desktops. Private screenshots can be retained through
+`DROPPED_EVIDENCE_DIR`; all fixtures remain synthetic.
+
+The local integration evidence was captured on macOS with Node 22. Cross-platform
+CI and physical trainer behavior belong to the combined PR's validation.

@@ -28,7 +28,8 @@ in a browser. App integration must show that recording requires the desktop
 app when this is null. It must route player commands through
 `RecordingController`, subscribe to its `preparing`, `error` and `recording`
 status, and expose explicit retry after a save failure. The nested recording
-status supplies pending-event count, saving state and the latest summary.
+status supplies pending-event count, the last saved timestamp and the latest
+summary.
 App navigation and mounting History remain the player integration stage.
 
 ## Saving and recovery
@@ -89,6 +90,9 @@ are recorded together, preserving consistent interval outcomes and positions.
 
 Bluetooth's monotonic measurement timestamps are translated with an explicit
 Unix/monotonic clock anchor. Fresh, stale and missing values stay distinct.
+Active and inactive durations are quantized separately to integer milliseconds,
+then summed for elapsed time. Sample observation times use the same quantized
+event clock, so fractional runtime ticks preserve ordering and duration bounds.
 Measured zero is valid. Disconnected sources produce missing readings; stale
 values stay in the local journal with their observation time.
 Heart rate comes exclusively from the selected heart-rate source; trainer
@@ -136,6 +140,9 @@ native-dialog export and explicit paused recovery using synthetic data.
 It uses a dedicated test preload and loopback page. Separate production-Electron
 tests cover the actual preload, legacy migration through a profile save,
 relaunch recovery, exact retry, FIT decode and rejected IPC requests.
+The package smoke suite repeats those checks inside the packaged executable.
 Production App navigation remains the player-owned integration stage.
 Hardware interoperability and actual BLE devices remain outside the synthetic
-evidence.
+evidence. Bluetooth telemetry is implemented for macOS and Windows; Linux
+Bluetooth remains unsupported. Recordings and exports can still be exercised
+with missing readings on Linux.

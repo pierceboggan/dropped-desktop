@@ -30,7 +30,7 @@ If a recent npm version requests installation-script approval, approve Electron 
 - The calendar shows one week at a time with previous/next controls, a today shortcut, and a link to the starter block. Add, reschedule, change, or remove a planned ride. Notes are saved with each ride.
 - An editable profile keeps rider preferences consistent across the app. Existing rides stay in place when a profile changes; overbooked weeks are flagged.
 - The library contains 60 original workouts across Endurance, Tempo, Sweet Spot, Threshold, VO2 Max and Recovery. Filter by zone and duration, or search names and training purpose. Results run shortest first, and filters stay selected when you return from a workout. Details show every interval, FTP percentages, optional watt targets and effort cues.
-- Devices connects a selected Bluetooth trainer and heart-rate source concurrently, showing live power, advertised cadence and heart rate. Readings stay in memory and go stale after five seconds. See [Bluetooth setup and hardware checks](docs/bluetooth.md) for KICKR/Garmin guidance, platform limits and supported standard services.
+- Devices connects a selected Bluetooth trainer and heart-rate source concurrently, showing live power, advertised cadence and heart rate. Readings go stale after five seconds. During a recorded workout, fresh selected readings are saved locally. See [Bluetooth setup and hardware checks](docs/bluetooth.md) for KICKR/Garmin guidance, platform limits and supported standard services.
 
 Use **Command+1/2/3/4** on macOS or **Ctrl+1/2/3/4** on Windows/Linux for the calendar, library, profile and devices. Dialogs contain keyboard focus, close with Escape, and return focus to their opener. The desktop window supports resizing down to 900 by 650; the calendar scrolls horizontally when needed.
 
@@ -42,11 +42,27 @@ The plan begins on the next Monday, or today when today is Monday, and covers fo
 
 Most riding is easy endurance. Regular or experienced riders pursuing endurance or climbing receive up to one tempo session per week when at least three days are available. New riders and consistency-focused riders start with easy sessions. The final week uses at most 75% of the available weekly budget and has no tempo sessions. With very limited availability, that final week can contain no workout because the shortest starter workout is 30 minutes.
 
-These are deterministic starting rules. Goal and time inputs are used directly; FTP changes displayed power targets. There is no adaptive AI, readiness scoring, ride recording, or medical guidance. Calendar items are planned sessions, not completed rides or measured performance. The easy-time breakdown includes warm-ups and recoveries.
+These are deterministic starting rules. Goal and time inputs are used directly; FTP changes displayed power targets. Calendar items describe planned sessions; Ride history separately stores actual execution and available measurements. The easy-time breakdown includes warm-ups and recoveries. Readiness scoring and medical guidance remain outside the app.
 
 Starter plans continue to use only the original six Endurance and two Tempo prescriptions. The expanded library is available for manual scheduling; higher-intensity workouts never enter a starter plan automatically. Existing version-1 calendars retain all nine original workout IDs and their exact intervals, including Recovery. Some Endurance display names have changed to distinguish their durations.
 
-Scheduling rejects rides that exceed the current daily or weekly limit. Update the profile to change a limit. **Rebuild starter plan** asks for confirmation before replacing the entire calendar, including custom rides and notes.
+Scheduling uses saved block limits within applied training weeks and profile limits elsewhere. **Rebuild starter plan** asks for confirmation before replacing the entire calendar, including custom rides and notes. Personal library entries and recorded rides remain saved.
+
+## Workout player and ride history
+
+Open a library or scheduled workout and choose **Start workout**. The player captures its intervals, scheduled notes and current FTP so later edits preserve the running prescription. It shows the interval countdown beside selected power, cadence and heart-rate readings. Missing or stale measurements stay explicitly unavailable.
+
+Space pauses or resumes; N skips the current interval. F opens the finish confirmation, while Escape opens cancellation. These shortcuts leave focused controls and open dialogs alone. Navigation keeps the clock running. A timer gap longer than five seconds, a backwards monotonic clock or a wall-clock discrepancy pauses at the last observed position and grants no credit for the gap.
+
+Desktop recording saves before execution begins. **Ride history** shows measured work, interval outcomes and FIT export, with an explicit option to resume unfinished rides at their saved position. Recovery stays paused and excludes downtime. Skips and early exits retain partial results; write errors pause execution until the rider retries saving and resumes. Browser preview provides a practice timer with no durable ride recording. See [recording and recovery](docs/ride-recording.md).
+
+Optional [ERG trainer control](docs/erg-control.md) uses the already-selected FTMS trainer. Choose **Prepare ERG**, review the power ceiling and give separate consent to enable it. Page navigation and pause/skip/end disengage control. Reconnecting and resuming require fresh consent. Physical trainer behavior remains unverified.
+
+## Personal workouts and training adjustments
+
+Duplicate a workout to edit its intervals, approve a shorter version, or import a supported ZWO file through **Import ZWO**. Personal and Favorites filters keep those workouts accessible. Scheduled personal workouts retain the captured revision after their source changes or is removed. See [supported imports and customization](docs/workout-customization.md).
+
+Optional effort feedback appears after a saved ride and in Ride history. **Training adjustments** reviews local evidence for a selected plan; each proposed change requires explicit acceptance and can be undone while its evidence and calendar remain valid. Saving feedback leaves the plan unchanged. See [local adaptation rules and limits](docs/local-adaptations.md).
 
 ## Training plan builder
 
@@ -83,11 +99,11 @@ TrainerRoad's public [workout profiles overview](https://www.trainerroad.com/blo
 
 ## Local data and privacy
 
-Desktop state is an atomically replaced `rider-state.json` file under Electron's per-user `userData` directory (normally `~/Library/Application Support/Dropped` on macOS). The sandboxed, context-isolated preload bridge exposes state `read`/`write` and bounded Bluetooth chooser methods. It has no Node access. The app refuses external navigation, new windows, frames and generic permission requests. Bluetooth requires an explicit selection through the trusted app's chooser; telemetry remains in renderer memory.
+Desktop state is an atomically replaced `rider-state.json` file under Electron's per-user `userData` directory (normally `~/Library/Application Support/Dropped` on macOS). Version 2 preserves profiles and calendars alongside personal workouts, favorites and applied plans. Durable ride journals live under `rides/v1/`. The sandboxed, context-isolated preload bridge exposes bounded state, ride and Bluetooth chooser methods. The renderer has no Node access. The app refuses external navigation, new windows, frames and generic permission requests. Bluetooth requires explicit device selection.
 
 An Electron single-instance lock gives each data directory one owning process. Saves are serialized within that process before replacing the file.
 
-The file contains the rider profile and scheduled workouts in plain JSON, with owner-only permissions on platforms that support them. It is not encrypted. Back it up privately while the app is closed. No telemetry, third-party assets, remote fonts, or account services are used. Malformed data produces an error without replacing the original; failed saves leave the form available to retry.
+Rider state and ride journals are stored as unencrypted JSON with owner-only permissions on platforms that support them. Back up the data folder privately while the app is closed. Usage analytics, remote fonts and account services are absent. Malformed data produces an error without replacing the original; failed saves leave the form available to retry.
 
 `DROPPED_DATA_DIR` selects a separate data folder for tests or demonstrations. Keep test profiles synthetic and all test artifacts inside this private repository or private session storage.
 
@@ -116,11 +132,11 @@ Runtime PNG/ICO files are copied to the package's `resources/icons/` directory, 
 
 The generated assets are committed, so normal builds need no image-processing tools. To regenerate them, use Python 3 with Pillow 11.3.0 and run `python3 scripts/generate-icons.py`. The script verifies the approved source hash before resizing; it preserves framing and colors without cropping or adding a background.
 
-`npm run test:package` builds into the separate `release/icon-check/` directory, verifies the macOS bundle icon and Bluetooth usage descriptions or Windows executable icon resources, and launches isolated packaged-app icon and simulated Bluetooth smoke tests. It leaves other bundles and rider data untouched.
+`npm run test:package` builds into the separate `release/icon-check/` directory, verifies the macOS bundle icon and Bluetooth usage descriptions or Windows executable icon resources, and exercises the production features in isolated packaged-app tests with synthetic devices and rider data. It leaves other bundles and rider data untouched.
 
 The Electron E2E suite launches the production build with isolated synthetic rider data. It checks offline behavior and persistence by closing and reopening the desktop process. See [the coverage matrix](docs/testing.md) for exact coverage, performance measurement definitions, and manual review limits.
 
-GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, checks TypeScript and Electron syntax, verifies formatting, runs domain tests, builds, and exercises Electron. Each platform also packages the app and runs icon and simulated Bluetooth smoke tests. Failure screenshots/traces, axe reports, and performance measurements stay in private Actions artifacts for seven days.
+GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, checks TypeScript and Electron syntax, verifies formatting, runs unit tests, builds, and exercises Electron. Each platform also packages the app and runs the isolated production cases. Failure screenshots/traces, axe reports, and performance measurements stay in private Actions artifacts for seven days.
 
 ## Structure
 

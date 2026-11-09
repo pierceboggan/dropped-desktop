@@ -68,7 +68,9 @@ async function launch() {
   });
   page = await app.firstWindow();
   page.on('pageerror', (error) => failures.push(error.message));
-  await page.clock.install();
+  const clockStart = Date.now();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(clockStart + 60_000);
   await page.reload();
   await expect(
     page.getByRole('heading', { name: 'Your time. Your training.' }),
@@ -271,6 +273,7 @@ test('production save failure pauses the player and explicit retry preserves the
 
 test('production player consumes selected synthetic readings with accessible desktop proof and zero trainer writes', async ({}, info) => {
   await launch();
+  await page.clock.resume();
   await page.exposeFunction(
     'testRequestBluetooth',
     (devices: { deviceId: string; deviceName: string }[]) =>
@@ -357,4 +360,47 @@ test('production player consumes selected synthetic readings with accessible des
   await expect(page.getByLabel('Actual power unavailable')).toBeVisible();
   await expect(page.getByText('Reading stale', { exact: true })).toHaveCount(3);
   expect(await page.evaluate(() => window.testBluetooth.writes)).toEqual([]);
+});
+
+test('production history protects an ended ride while its final recording batch awaits retry', async () => {
+  await launch();
+  await startScheduled();
+  await page.clock.runFor(2250);
+  const ride = await savedRide();
+  const journal = path.join(dataDir, 'rides', 'v1', `${ride.id}.jsonl`);
+  const backup = `${journal}.held`;
+  await rename(journal, backup);
+  await mkdir(journal);
+  try {
+    await page
+      .getByRole('button', { name: 'Finish ride', exact: true })
+      .click();
+    await page
+      .getByRole('button', { name: 'Finish ride now', exact: true })
+      .click();
+    await expect(
+      page.getByRole('heading', { name: 'Workout ended early' }),
+    ).toBeVisible();
+    await expect(page.getByText(/Recording paused:/)).toBeVisible();
+  } finally {
+    await rm(journal, { recursive: true });
+    await rename(backup, journal);
+  }
+  await page.getByRole('button', { name: 'Ride history', exact: true }).click();
+  await page.locator('.ride-history-card').first().click();
+  await expect(
+    page.getByRole('button', { name: 'Keep as interrupted' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Resume saved ride' }),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry recording save' }).click();
+  await expect(page.getByText(/Recording paused:/)).toHaveCount(0);
+  await expect
+    .poll(async () => (await savedRide()).outcome)
+    .toBe('interrupted');
+  const saved = await savedRide();
+  expect(saved.id).toBe(ride.id);
+  expect(saved.activeMs).toBeGreaterThanOrEqual(2000);
+  expect(saved.intervals[0].outcome).toBe('aborted');
 });

@@ -73,14 +73,14 @@ if (process.platform === 'darwin') {
   throw new Error(`Unsupported package test platform: ${process.platform}`);
 }
 
-console.log(`Testing the packaged app icon in ${executable}`);
+console.log(`Testing packaged app boundaries and persistence in ${executable}`);
 const result = spawnSync(
   process.execPath,
   [
     require.resolve('@playwright/test/cli'),
     'test',
     '--grep',
-    'app icon|Bluetooth',
+    'app icon|Bluetooth|production|personal library|scheduled personal',
     '--output',
     'test-results/packaged',
   ],

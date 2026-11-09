@@ -1,8 +1,10 @@
 # ERG trainer control
 
-Implementation status: the production Bluetooth adapter, workout-player binding and
-ERG controls run together against simulated GATT devices. The App mount remains
-pending. ERG is currently unavailable in the app.
+Implementation status: ERG is integrated into the workout player. Connect a
+compatible trainer on Devices, start a workout, then choose **Prepare ERG**.
+Preparation checks capabilities without changing resistance. Review the ceiling
+and takeover consent before choosing **Enable ERG**. Production App coverage uses
+simulated GATT devices; physical KICKR behavior remains unverified.
 
 ## Protocol and hardware limits
 
@@ -58,7 +60,7 @@ Every operation is bound to the exact selected connection attempt and its exclus
 
 Discovery failure or any ambiguous command outcome retires control for the entire connection attempt. Closing and reopening a controller cannot bypass that requirement; reconnect is required. Reconnection creates fresh unarmed state with new consent. Capabilities and control ownership are never stored with rider data.
 
-`TrainerControl` takes `{ player: PlayerController, devices: DeviceController, ref?: Ref<TrainerControlHandle> }`. Mount it persistently with the App-owned controller instances, hide its surface away from the workout page, and call `ref.current?.disengage(reason)` synchronously before every route change. It renders a separate **Prepare ERG** action followed by the ceiling/consent controls. Acquisition errors remain visible. Cancellation ignores late discovery results and closes their lease without writing.
+`TrainerControl` takes `{ player: PlayerController, devices: DeviceController, ref?: Ref<TrainerControlHandle> }`. App mounts it persistently with its shared controller instances, hides its surface away from the workout page, and calls `ref.current?.disengage(reason)` synchronously before route changes, including keyboard shortcuts. It renders a separate **Prepare ERG** action followed by the ceiling/consent controls. Acquisition errors remain visible. Cancellation ignores late discovery results and closes their lease without writing.
 
 The binding feeds `ErgInput` from the settled player snapshot with running/paused/ended lifecycle, execution ID, monotonic heartbeat, the current watt target and fresh trainer readings. A skipped interval increments `skipSequence`. Player events synchronously disengage on pause, skip and end; intermediate interval-ended snapshots never submit targets. App navigation must call `disengage()` before changing surfaces. Disposal immediately disables targets and keeps the response listener until the reset attempt settles.
 
@@ -66,16 +68,27 @@ A restored workout stays paused at its durable saved position. On observing reco
 
 ## Automated coverage
 
-The Electron fixture runs the production `TrainerControl`, player runtime, Bluetooth
-controller and FTMS adapter against injected synthetic GATT. It covers separate
-preparation/consent, response-held override, stale telemetry, skip/stop, connection
-replacement, external control loss, navigation disengagement and durable paused
-restore. It never uses the browser's real Bluetooth object.
+`e2e/erg-production.spec.ts` runs the built App with its production Electron bridge
+and isolated rider/recording files. Its synthetic GATT replacement never calls the
+browser's real Bluetooth object. Five real-clock cases cover separate preparation
+and consent, pause/skip/finish, all six navigation destinations and four page
+shortcuts, navigation during an outstanding power command, connection loss during
+reset, cadence drop, and durable restart with paused recovery. Reconnecting and
+resuming leave control off until the rider consents again. Connection counts
+verify that preparation and navigation share the selected GATT connection.
+
+Six additional isolated Electron scenarios run `TrainerControl`, the player,
+Bluetooth controller and FTMS adapter together. They cover stale telemetry,
+external control loss, connection replacement, held responses and recovery
+without requiring persistent storage.
 
 Focused unit regressions also cover discovery timeout, malformed capabilities,
 closed/replaced leases, command retirement across remount, the exact outgoing-target
 interval-boundary race and the restore/Resume/remount reconnect requirement.
-The App mount and real hardware remain separate verification boundaries.
+Run `npm run build` followed by
+`npx playwright test e2e/erg-production.spec.ts e2e/erg.spec.ts` on a supported
+Node version. These checks use synthetic trainers; physical response remains a
+separate verification boundary.
 
 ## User-present physical verification
 

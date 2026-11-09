@@ -54,7 +54,9 @@ test.beforeEach(async () => {
   });
   page = await app.firstWindow();
   page.on('pageerror', (error) => failures.push(error.message));
-  await page.clock.install();
+  const clockStart = Date.now();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(clockStart + 60_000);
   await page.reload();
   await expect(
     page.getByRole('heading', { name: 'Isolated player fixture' }),
@@ -73,11 +75,29 @@ test('player continues across pages and excludes paused time with keyboard contr
   await page.getByRole('button', { name: 'Start simulated workout' }).click();
   await page.clock.runFor(1250);
   await expect(page.getByRole('timer')).toHaveText('0:59');
+  await page.locator('summary').focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.player-intervals')).toHaveAttribute('open', '');
+  await expect(
+    page.getByRole('button', { name: 'Pause', exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.player-intervals')).not.toHaveAttribute(
+    'open',
+    '',
+  );
   await page.getByRole('heading', { name: 'Simulated Lunch Lap' }).focus();
   await page.keyboard.press('Space');
   await expect(
     page.getByRole('button', { name: 'Resume', exact: true }),
   ).toBeVisible();
+  await page.locator('summary').focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.player-intervals')).toHaveAttribute('open', '');
+  await expect(
+    page.getByRole('button', { name: 'Resume', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('heading', { name: 'Simulated Lunch Lap' }).focus();
   await page.clock.runFor(60_000);
   await expect(page.getByRole('timer')).toHaveText('0:59');
   await page.keyboard.press('Space');
@@ -182,6 +202,7 @@ test('player restores saved progress paused and waits for explicit resume', asyn
 });
 
 test('player controls fit desktop sizes with accessible simulated proof', async ({}, info) => {
+  await page.clock.resume();
   await page.getByRole('button', { name: 'Start simulated workout' }).click();
   await page.clock.runFor(15_000);
   const evidenceDir = process.env.DROPPED_EVIDENCE_DIR;

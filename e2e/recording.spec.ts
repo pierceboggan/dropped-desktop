@@ -9,6 +9,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import FitParser from 'fit-file-parser';
 import { createRideStore } from '../electron/recording/store.mjs';
 import { epoch, header, sample } from '../src/recording/fixtures.test-helper';
@@ -146,7 +147,13 @@ test('recovery requires explicit resume and retains durable skipped intervals', 
   expect(saved.intervals[0].outcome).toBe('skipped');
   await page.clock.runFor(1000);
   const closed = app.waitForEvent('close');
-  app.process().kill('SIGKILL');
+  if (process.platform === 'win32') {
+    const pid = app.process().pid;
+    if (!pid) throw new Error('The recording fixture has no process ID.');
+    execFileSync('taskkill', ['/pid', String(pid), '/T', '/F']);
+  } else {
+    app.process().kill('SIGKILL');
+  }
   await closed;
   await launchFixture();
   await page.getByRole('button', { name: /Synthetic interval ride/ }).click();
@@ -178,4 +185,28 @@ test('declining resume preserves the partial ride as terminal interrupted', asyn
     recoverable: false,
     activeMs: 2000,
   });
+});
+
+test('real monotonic clocks keep a new ride recording across pause and resume', async () => {
+  await page.getByRole('button', { name: 'Start synthetic ride' }).click();
+  const activeRide = async () => {
+    const list = await page.evaluate(() => window.rideFixture.list());
+    return list.rides.find((ride) => ride.id !== header().id);
+  };
+  await expect
+    .poll(async () => (await activeRide())?.activeMs ?? 0)
+    .toBeGreaterThan(1000);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Save recording', exact: true })
+    .click();
+  const paused = await activeRide();
+  expect(paused?.status).toBe('paused');
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect
+    .poll(async () => (await activeRide())?.activeMs ?? 0)
+    .toBeGreaterThan(paused!.activeMs + 1000);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect((await activeRide())?.status).toBe('recording');
 });
