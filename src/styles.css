@@ -1879,7 +1879,7 @@ i:is(.sweet-spot, .threshold, .vo2),
   gap: 11px;
   margin-top: 29px;
 }
-.hours-field > span {
+.hours-field > label {
   display: flex;
   justify-content: space-between;
   align-items: center;

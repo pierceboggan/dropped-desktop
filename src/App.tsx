@@ -1907,8 +1907,8 @@ function ScheduleEditor({
         }}
         noValidate
       >
-        <label className="field">
-          Workout
+        <div className="field">
+          <label htmlFor={scheduleFieldIds.workoutId}>Workout</label>
           <select
             id={scheduleFieldIds.workoutId}
             aria-label="Workout"
@@ -1949,13 +1949,13 @@ function ScheduleEditor({
               {fieldErrors.workoutId}
             </span>
           )}
-        </label>
+        </div>
         <div className="editor-workout">
           <Category workout={workout} />
           <WorkoutChart workout={workout} compact />
         </div>
-        <label className="field">
-          Ride date
+        <div className="field">
+          <label htmlFor={scheduleFieldIds.date}>Ride date</label>
           <input
             id={scheduleFieldIds.date}
             type="date"
@@ -1977,9 +1977,11 @@ function ScheduleEditor({
               {fieldErrors.date}
             </span>
           )}
-        </label>
-        <label className="field">
-          Notes <span className="optional">Optional</span>
+        </div>
+        <div className="field">
+          <label htmlFor={scheduleFieldIds.notes}>
+            Notes <span className="optional">Optional</span>
+          </label>
           <textarea
             id={scheduleFieldIds.notes}
             value={notes}
@@ -2002,7 +2004,7 @@ function ScheduleEditor({
               {fieldErrors.notes}
             </span>
           )}
-        </label>
+        </div>
         <p className="inline-note">
           Rides stay within their saved plan limits and the combined calendar.
           Rides outside a plan use your profile availability.

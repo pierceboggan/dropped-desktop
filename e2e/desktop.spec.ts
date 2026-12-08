@@ -381,8 +381,12 @@ test('validation pilot associates errors with fields and clears them after corre
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   const name = page.getByLabel('What should we call you?');
   await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleName('What should we call you?');
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await expect(name).toHaveAttribute('aria-describedby', 'profile-name-error');
+  await expect(name).toHaveAccessibleDescription(
+    'Name: Enter your first name.',
+  );
   await expect(page.locator('#profile-name-error')).toHaveText(
     'Name: Enter your first name.',
   );
@@ -425,7 +429,9 @@ test('validation pilot associates errors with fields and clears them after corre
   await ftp.fill('0');
   await page.getByRole('button', { name: 'Build my first weeks' }).click();
   await expect(ftp).toBeFocused();
+  await expect(ftp).toHaveAccessibleName('Functional threshold power');
   await expect(ftp).toHaveAttribute('aria-describedby', 'profile-ftp-error');
+  await expect(ftp).toHaveAccessibleDescription(/Functional threshold power:/);
   await expect(page.locator('#profile-ftp-error')).toContainText(
     'Functional threshold power:',
   );
@@ -462,8 +468,10 @@ test('validation pilot associates errors with fields and clears them after corre
   await date.fill('');
   await dialog.getByRole('button', { name: 'Add to calendar' }).click();
   await expect(date).toBeFocused();
+  await expect(date).toHaveAccessibleName('Ride date');
   await expect(date).toHaveAttribute('aria-invalid', 'true');
   await expect(date).toHaveAttribute('aria-describedby', 'schedule-date-error');
+  await expect(date).toHaveAccessibleDescription(/Ride date:/);
   await expect(dialog.locator('#schedule-date-error')).toContainText(
     'Ride date:',
   );

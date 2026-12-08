@@ -158,8 +158,10 @@ export default function ProfileForm({
               <p className="section-copy">The rider behind the routine.</p>
             </>
           )}
-          <label className="field">
-            What should we call you?
+          <div className="field">
+            <label htmlFor={profileFieldIds.name}>
+              What should we call you?
+            </label>
             <input
               id={profileFieldIds.name}
               autoComplete="given-name"
@@ -177,7 +179,7 @@ export default function ProfileForm({
                 {fieldErrors.name}
               </span>
             )}
-          </label>
+          </div>
           <fieldset className="goal-fieldset">
             <legend>What are you riding toward?</legend>
             <div className="goal-options">
@@ -220,10 +222,10 @@ export default function ProfileForm({
             Choose a weekly limit, then tell us when you can ride. Your starter
             plan will stay within both.
           </p>
-          <label className="field hours-field">
-            <span>
+          <div className="field hours-field">
+            <label htmlFor={profileFieldIds.weeklyHours}>
               Weekly training limit <strong>{profile.weeklyHours} hours</strong>
-            </span>
+            </label>
             <input
               id={profileFieldIds.weeklyHours}
               type="range"
@@ -253,7 +255,7 @@ export default function ProfileForm({
               <span>2 hours</span>
               <span>15 hours</span>
             </span>
-          </label>
+          </div>
           <fieldset
             id="profile-availability"
             className="availability"
@@ -366,9 +368,11 @@ export default function ProfileForm({
               </option>
             </select>
           </label>
-          <label className="field">
-            Functional threshold power{' '}
-            <span className="optional">Optional</span>
+          <div className="field">
+            <label htmlFor={profileFieldIds.ftp}>
+              Functional threshold power{' '}
+              <span className="optional">Optional</span>
+            </label>
             <div className="input-unit">
               <input
                 id={profileFieldIds.ftp}
@@ -403,7 +407,7 @@ export default function ProfileForm({
               If you have a recent FTP estimate, we'll use it to show power
               targets. Effort cues work without one.
             </small>
-          </label>
+          </div>
           {onboarding && (
             <div className="plan-explanation">
               <ShieldCheck size={23} />
