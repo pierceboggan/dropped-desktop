@@ -84,6 +84,8 @@ Axe scans the real Electron renderer using legacy mode because Electron cannot c
 
 Automation checks common contrast, semantic, and accessible-name problems. It does not establish complete WCAG compliance. Manual review remains necessary for VoiceOver/NVDA announcements, reading order, graph comprehension without vision, reduced motion, operating-system scaling, high-contrast mode, and longer translations. Current keyboard tests cover core navigation and dialog focus; they are not an exhaustive audit of every key combination.
 
+Validation field associations are behind the default-off `VITE_ACCESSIBLE_VALIDATION_PILOT` flag for the owner-only pilot. Run `VITE_ACCESSIBLE_VALIDATION_PILOT=true npm run build`, then `VITE_ACCESSIBLE_VALIDATION_PILOT=true npx playwright test e2e/desktop.spec.ts --grep "validation pilot"` to verify focus, field descriptions and clearing after correction.
+
 Computed contrast reports retain the rendered colors and each measured ratio. Text checks require at least 4.5:1; control borders, selected indicators, chart fills and focus outlines require 3:1. Hover checks run with reduced motion so they measure the final state. The offline restart case retains synthetic pre-restart state and its first-process trace to distinguish persistence failures from reopening the wrong calendar item.
 
 The offline restart case delays its fixture's main-process write by 250ms, then waits for the editor to close and the detail page's saved-note paragraph before reading disk or exiting. A Windows trace showed that the previous unscoped text locator matched the textarea while the save was still pending. A visible edit is insufficient evidence of a completed save.

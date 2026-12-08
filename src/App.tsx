@@ -92,6 +92,10 @@ import { WorkoutPlayer } from './player/WorkoutPlayer';
 import { formatClock, playerMetric } from './player/presentation';
 import { STALE_MS } from './bluetooth/protocol';
 import type { RideSummary } from './recording/types';
+import {
+  accessibleValidationPilot,
+  mapValidationIssues,
+} from './validation-pilot';
 import './integration.css';
 import {
   TrainerControl,
@@ -1795,12 +1799,34 @@ function ScheduleEditor({
   onClose: () => void;
   onSave: (ride: RideSession) => Promise<void>;
 }) {
+  type ScheduleField = 'workoutId' | 'date' | 'notes';
+  const scheduleFieldLabels: Record<ScheduleField, string> = {
+    workoutId: 'Workout',
+    date: 'Ride date',
+    notes: 'Notes',
+  };
+  const scheduleFieldIds: Record<ScheduleField, string> = {
+    workoutId: 'schedule-workout',
+    date: 'schedule-date',
+    notes: 'schedule-notes',
+  };
   const [workoutId, setWorkoutId] = useState(
     initial.session?.workoutId ?? initial.workoutId ?? 'endurance-45',
   );
   const [date, setDate] = useState(initial.date);
   const [notes, setNotes] = useState(initial.session?.notes ?? '');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<ScheduleField, string>>
+  >({});
+  const focusAfterValidation = useRef<ScheduleField | null>(null);
+  useEffect(() => {
+    const field = focusAfterValidation.current;
+    if (field) {
+      document.getElementById(scheduleFieldIds[field])?.focus();
+      focusAfterValidation.current = null;
+    }
+  }, [fieldErrors]);
   const samePrescription = initial.session?.workoutId === workoutId;
   const workout = samePrescription
     ? resolveSessionWorkout(initial.session!)
@@ -1809,6 +1835,44 @@ function ScheduleEditor({
     samePrescription && item.id === workoutId ? workout : item,
   );
   if (!choices.some((item) => item.id === workout.id)) choices.push(workout);
+  const revalidateFieldErrors = (
+    nextWorkoutId: string,
+    nextDate: string,
+    nextNotes: string,
+  ) => {
+    const nextSamePrescription = initial.session?.workoutId === nextWorkoutId;
+    const nextWorkout = nextSamePrescription
+      ? resolveSessionWorkout(initial.session!)
+      : workoutById(nextWorkoutId, state.personalWorkouts);
+    const result = sessionSchema.safeParse({
+      id: initial.session?.id ?? crypto.randomUUID(),
+      workoutId: nextWorkoutId,
+      date: nextDate,
+      notes: nextNotes,
+      source: initial.session?.source ?? 'manual',
+      workoutSnapshot: nextSamePrescription
+        ? initial.session?.workoutSnapshot
+        : snapshotWorkout(nextWorkout),
+    });
+    if (!result.success) {
+      const mapped = mapValidationIssues(
+        result.error.issues,
+        (issue) => {
+          const field = issue.path[0];
+          return field === 'workoutId' || field === 'date' || field === 'notes'
+            ? field
+            : undefined;
+        },
+        scheduleFieldLabels,
+      );
+      setFieldErrors(mapped.errors);
+      setError('');
+      return;
+    }
+    const warning = scheduleConflict(state, result.data);
+    setFieldErrors(warning ? { date: `Ride date: ${warning}` } : {});
+    setError('');
+  };
   return (
     <Modal
       title={initial.session ? 'Edit your ride' : 'Make room for a ride'}
@@ -1829,14 +1893,40 @@ function ScheduleEditor({
               : snapshotWorkout(workout),
           });
           if (!result.success) {
+            if (accessibleValidationPilot) {
+              const mapped = mapValidationIssues(
+                result.error.issues,
+                (issue) => {
+                  const field = issue.path[0];
+                  return field === 'workoutId' ||
+                    field === 'date' ||
+                    field === 'notes'
+                    ? field
+                    : undefined;
+                },
+                scheduleFieldLabels,
+              );
+              setFieldErrors(mapped.errors);
+              focusAfterValidation.current = mapped.firstField ?? null;
+              setError(mapped.firstField ? '' : result.error.issues[0].message);
+              return;
+            }
             setError(result.error.issues[0].message);
             return;
           }
           const warning = scheduleConflict(state, result.data);
           if (warning) {
+            if (accessibleValidationPilot) {
+              setFieldErrors({ date: `Ride date: ${warning}` });
+              focusAfterValidation.current = 'date';
+              setError('');
+              return;
+            }
             setError(warning);
             return;
           }
+          setFieldErrors({});
+          setError('');
           try {
             await onSave(result.data);
           } catch (cause) {
@@ -1849,12 +1939,22 @@ function ScheduleEditor({
         }}
         noValidate
       >
-        <label className="field">
-          Workout
+        <div className="field">
+          <label htmlFor={scheduleFieldIds.workoutId}>Workout</label>
           <select
+            id={scheduleFieldIds.workoutId}
             aria-label="Workout"
             value={workoutId}
-            onChange={(event) => setWorkoutId(event.target.value)}
+            onChange={(event) => {
+              const nextWorkoutId = event.target.value;
+              setWorkoutId(nextWorkoutId);
+              if (accessibleValidationPilot && Object.keys(fieldErrors).length)
+                revalidateFieldErrors(nextWorkoutId, date, notes);
+            }}
+            aria-invalid={fieldErrors.workoutId ? true : undefined}
+            aria-describedby={
+              fieldErrors.workoutId ? 'schedule-workout-error' : undefined
+            }
           >
             {CATEGORY_IDS.map((category) => (
               <optgroup
@@ -1873,30 +1973,70 @@ function ScheduleEditor({
               </optgroup>
             ))}
           </select>
-        </label>
+          {fieldErrors.workoutId && (
+            <span
+              id="schedule-workout-error"
+              className="form-error field-error"
+            >
+              {fieldErrors.workoutId}
+            </span>
+          )}
+        </div>
         <div className="editor-workout">
           <Category workout={workout} />
           <WorkoutChart workout={workout} compact />
         </div>
-        <label className="field">
-          Ride date
+        <div className="field">
+          <label htmlFor={scheduleFieldIds.date}>Ride date</label>
           <input
+            id={scheduleFieldIds.date}
             type="date"
             value={date}
-            onChange={(event) => setDate(event.target.value)}
+            onChange={(event) => {
+              const nextDate = event.target.value;
+              setDate(nextDate);
+              if (accessibleValidationPilot && Object.keys(fieldErrors).length)
+                revalidateFieldErrors(workoutId, nextDate, notes);
+            }}
             required
+            aria-invalid={fieldErrors.date ? true : undefined}
+            aria-describedby={
+              fieldErrors.date ? 'schedule-date-error' : undefined
+            }
           />
-        </label>
-        <label className="field">
-          Notes <span className="optional">Optional</span>
+          {fieldErrors.date && (
+            <span id="schedule-date-error" className="form-error field-error">
+              {fieldErrors.date}
+            </span>
+          )}
+        </div>
+        <div className="field">
+          <label htmlFor={scheduleFieldIds.notes}>
+            Notes <span className="optional">Optional</span>
+          </label>
           <textarea
+            id={scheduleFieldIds.notes}
             value={notes}
             maxLength={1000}
-            onChange={(event) => setNotes(event.target.value)}
+            onChange={(event) => {
+              const nextNotes = event.target.value;
+              setNotes(nextNotes);
+              if (accessibleValidationPilot && Object.keys(fieldErrors).length)
+                revalidateFieldErrors(workoutId, date, nextNotes);
+            }}
             placeholder="A favorite route, a reminder, a café stop..."
             rows={3}
+            aria-invalid={fieldErrors.notes ? true : undefined}
+            aria-describedby={
+              fieldErrors.notes ? 'schedule-notes-error' : undefined
+            }
           />
-        </label>
+          {fieldErrors.notes && (
+            <span id="schedule-notes-error" className="form-error field-error">
+              {fieldErrors.notes}
+            </span>
+          )}
+        </div>
         <p className="inline-note">
           Rides stay within their saved plan limits and the combined calendar.
           Rides outside a plan use your profile availability.

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   Check,
@@ -16,8 +16,31 @@ import {
   type Profile,
 } from './domain';
 import { Brand } from './components';
+import {
+  accessibleValidationPilot,
+  mapValidationIssues,
+} from './validation-pilot';
 
 const goalIcons = { consistency: Flag, endurance: Route, climbing: Mountain };
+type ProfileField = 'name' | 'weeklyHours' | 'availability' | 'ftp';
+const profileFieldLabels: Record<ProfileField, string> = {
+  name: 'Name',
+  weeklyHours: 'Weekly training limit',
+  availability: 'Available days',
+  ftp: 'Functional threshold power',
+};
+const profileFieldIds: Record<ProfileField, string> = {
+  name: 'profile-name',
+  weeklyHours: 'profile-weekly-hours',
+  availability: 'profile-availability-0',
+  ftp: 'profile-ftp',
+};
+const profileKeyFields: Partial<Record<keyof Profile, ProfileField>> = {
+  name: 'name',
+  weeklyHours: 'weeklyHours',
+  availability: 'availability',
+  ftp: 'ftp',
+};
 export default function ProfileForm({
   initial,
   onboarding = false,
@@ -34,8 +57,39 @@ export default function ProfileForm({
   const [profile, setProfile] = useState<Profile>(initial ?? defaultProfile);
   const [step, setStep] = useState(0);
   const [error, setError] = useState('');
-  const update = <K extends keyof Profile>(key: K, value: Profile[K]) =>
-    setProfile((current) => ({ ...current, [key]: value }));
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<ProfileField, string>>
+  >({});
+  const focusAfterValidation = useRef<ProfileField | null>(null);
+  useEffect(() => {
+    const field = focusAfterValidation.current;
+    if (field) {
+      document.getElementById(profileFieldIds[field])?.focus();
+      focusAfterValidation.current = null;
+    }
+  }, [fieldErrors]);
+  const update = <K extends keyof Profile>(key: K, value: Profile[K]) => {
+    const nextProfile = { ...profile, [key]: value };
+    setProfile(nextProfile);
+    const field = profileKeyFields[key];
+    if (accessibleValidationPilot && field && fieldErrors[field]) {
+      const result = profileSchema.safeParse(nextProfile);
+      const mapped: Partial<Record<ProfileField, string>> = result.success
+        ? {}
+        : mapValidationIssues(
+            result.error.issues,
+            (issue) => (issue.path[0] === field ? field : undefined),
+            profileFieldLabels,
+          ).errors;
+      setFieldErrors((current) => {
+        if (!current[field]) return current;
+        const next = { ...current };
+        if (mapped[field]) next[field] = mapped[field];
+        else delete next[field];
+        return next;
+      });
+    }
+  };
   const capacity = profile.availability.reduce(
     (sum, minutes) => sum + minutes,
     0,
@@ -52,9 +106,30 @@ export default function ProfileForm({
     event.preventDefault();
     const result = validate(onboarding ? step : 2);
     if (!result.success) {
+      if (accessibleValidationPilot) {
+        const mapped = mapValidationIssues(
+          result.error.issues,
+          (issue) => {
+            if (onboarding && step === 0) return 'name';
+            const field = issue.path[0];
+            return field === 'name' ||
+              field === 'weeklyHours' ||
+              field === 'availability' ||
+              field === 'ftp'
+              ? field
+              : undefined;
+          },
+          profileFieldLabels,
+        );
+        setFieldErrors(mapped.errors);
+        focusAfterValidation.current = mapped.firstField ?? null;
+        setError(mapped.firstField ? '' : result.error.issues[0].message);
+        return;
+      }
       setError(result.error.issues[0].message);
       return;
     }
+    setFieldErrors({});
     setError('');
     if (onboarding && step < 2) {
       setStep(step + 1);
@@ -93,16 +168,28 @@ export default function ProfileForm({
               <p className="section-copy">The rider behind the routine.</p>
             </>
           )}
-          <label className="field">
-            What should we call you?
+          <div className="field">
+            <label htmlFor={profileFieldIds.name}>
+              What should we call you?
+            </label>
             <input
+              id={profileFieldIds.name}
               autoComplete="given-name"
               value={profile.name}
               onChange={(event) => update('name', event.target.value)}
               maxLength={40}
               placeholder="Your first name"
+              aria-invalid={fieldErrors.name ? true : undefined}
+              aria-describedby={
+                fieldErrors.name ? 'profile-name-error' : undefined
+              }
             />
-          </label>
+            {fieldErrors.name && (
+              <span id="profile-name-error" className="form-error field-error">
+                {fieldErrors.name}
+              </span>
+            )}
+          </div>
           <fieldset className="goal-fieldset">
             <legend>What are you riding toward?</legend>
             <div className="goal-options">
@@ -145,11 +232,12 @@ export default function ProfileForm({
             Choose a weekly limit, then tell us when you can ride. Your starter
             plan will stay within both.
           </p>
-          <label className="field hours-field">
-            <span>
+          <div className="field hours-field">
+            <label htmlFor={profileFieldIds.weeklyHours}>
               Weekly training limit <strong>{profile.weeklyHours} hours</strong>
-            </span>
+            </label>
             <input
+              id={profileFieldIds.weeklyHours}
               type="range"
               min="2"
               max="15"
@@ -158,15 +246,46 @@ export default function ProfileForm({
               onChange={(event) =>
                 update('weeklyHours', Number(event.target.value))
               }
+              aria-invalid={fieldErrors.weeklyHours ? true : undefined}
+              aria-describedby={
+                fieldErrors.weeklyHours
+                  ? 'profile-weekly-hours-error'
+                  : undefined
+              }
             />
+            {fieldErrors.weeklyHours && (
+              <span
+                id="profile-weekly-hours-error"
+                className="form-error field-error"
+              >
+                {fieldErrors.weeklyHours}
+              </span>
+            )}
             <span className="range-labels">
               <span>2 hours</span>
               <span>15 hours</span>
             </span>
-          </label>
-          <fieldset className="availability">
+          </div>
+          <fieldset
+            id="profile-availability"
+            className="availability"
+            aria-invalid={fieldErrors.availability ? true : undefined}
+            aria-describedby={
+              fieldErrors.availability
+                ? 'profile-availability-error'
+                : undefined
+            }
+          >
             <legend>Your available days</legend>
             <p>Select a day and set its maximum riding time.</p>
+            {fieldErrors.availability && (
+              <p
+                id="profile-availability-error"
+                className="form-error field-error"
+              >
+                {fieldErrors.availability}
+              </p>
+            )}
             {DAYS.map((day, index) => (
               <div
                 className={`availability-row ${profile.availability[index] ? 'enabled' : ''}`}
@@ -174,8 +293,15 @@ export default function ProfileForm({
               >
                 <label>
                   <input
+                    id={`profile-availability-${index}`}
                     type="checkbox"
                     checked={profile.availability[index] > 0}
+                    aria-invalid={fieldErrors.availability ? true : undefined}
+                    aria-describedby={
+                      fieldErrors.availability
+                        ? 'profile-availability-error'
+                        : undefined
+                    }
                     onChange={(event) =>
                       update(
                         'availability',
@@ -252,11 +378,14 @@ export default function ProfileForm({
               </option>
             </select>
           </label>
-          <label className="field">
-            Functional threshold power{' '}
-            <span className="optional">Optional</span>
+          <div className="field">
+            <label htmlFor={profileFieldIds.ftp}>
+              Functional threshold power{' '}
+              <span className="optional">Optional</span>
+            </label>
             <div className="input-unit">
               <input
+                id={profileFieldIds.ftp}
                 aria-label="Functional threshold power"
                 type="number"
                 min="50"
@@ -272,14 +401,23 @@ export default function ProfileForm({
                       : Number(event.target.value),
                   )
                 }
+                aria-invalid={fieldErrors.ftp ? true : undefined}
+                aria-describedby={
+                  fieldErrors.ftp ? 'profile-ftp-error' : undefined
+                }
               />
               <span>watts</span>
             </div>
+            {fieldErrors.ftp && (
+              <span id="profile-ftp-error" className="form-error field-error">
+                {fieldErrors.ftp}
+              </span>
+            )}
             <small>
               If you have a recent FTP estimate, we'll use it to show power
               targets. Effort cues work without one.
             </small>
-          </label>
+          </div>
           {onboarding && (
             <div className="plan-explanation">
               <ShieldCheck size={23} />
@@ -318,6 +456,7 @@ export default function ProfileForm({
             type="button"
             onClick={() => {
               setError('');
+              setFieldErrors({});
               setStep(step - 1);
             }}
           >
