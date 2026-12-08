@@ -478,19 +478,19 @@ test('validation pilot associates errors with fields and clears them after corre
     'Ride date:',
   );
   await date.fill('2026-12-07');
-  await dialog
-    .getByLabel('Workout', { exact: true })
-    .selectOption('recovery-30');
+  const workout = dialog.getByLabel('Workout', { exact: true });
+  await workout.selectOption('recovery-30');
   await dialog.getByRole('button', { name: 'Add to calendar' }).click();
   await expect(date).toBeFocused();
   await expect(dialog.locator('#schedule-date-error')).toContainText(
     'Ride date:',
   );
-  await dialog
-    .getByLabel('Workout', { exact: true })
-    .selectOption('endurance-30');
-  await expect(date).not.toHaveAttribute('aria-invalid', 'true');
-  await expect(dialog.locator('#schedule-date-error')).toHaveCount(0);
+  await date.fill('2026-12-14');
+  await expect(date).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.locator('#schedule-date-error')).toBeVisible();
+  await workout.selectOption('endurance-30');
+  await expect(date).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.locator('#schedule-date-error')).toBeVisible();
   await date.fill('2026-12-08');
   await expect(date).not.toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.locator('#schedule-date-error')).toHaveCount(0);

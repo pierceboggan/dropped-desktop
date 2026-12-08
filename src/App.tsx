@@ -1827,12 +1827,6 @@ function ScheduleEditor({
       focusAfterValidation.current = null;
     }
   }, [fieldErrors]);
-  const clearFieldErrors = (...fields: ScheduleField[]) =>
-    setFieldErrors((current) => {
-      const next = { ...current };
-      for (const field of fields) delete next[field];
-      return next;
-    });
   const samePrescription = initial.session?.workoutId === workoutId;
   const workout = samePrescription
     ? resolveSessionWorkout(initial.session!)
@@ -1841,6 +1835,44 @@ function ScheduleEditor({
     samePrescription && item.id === workoutId ? workout : item,
   );
   if (!choices.some((item) => item.id === workout.id)) choices.push(workout);
+  const revalidateFieldErrors = (
+    nextWorkoutId: string,
+    nextDate: string,
+    nextNotes: string,
+  ) => {
+    const nextSamePrescription = initial.session?.workoutId === nextWorkoutId;
+    const nextWorkout = nextSamePrescription
+      ? resolveSessionWorkout(initial.session!)
+      : workoutById(nextWorkoutId, state.personalWorkouts);
+    const result = sessionSchema.safeParse({
+      id: initial.session?.id ?? crypto.randomUUID(),
+      workoutId: nextWorkoutId,
+      date: nextDate,
+      notes: nextNotes,
+      source: initial.session?.source ?? 'manual',
+      workoutSnapshot: nextSamePrescription
+        ? initial.session?.workoutSnapshot
+        : snapshotWorkout(nextWorkout),
+    });
+    if (!result.success) {
+      const mapped = mapValidationIssues(
+        result.error.issues,
+        (issue) => {
+          const field = issue.path[0];
+          return field === 'workoutId' || field === 'date' || field === 'notes'
+            ? field
+            : undefined;
+        },
+        scheduleFieldLabels,
+      );
+      setFieldErrors(mapped.errors);
+      setError('');
+      return;
+    }
+    const warning = scheduleConflict(state, result.data);
+    setFieldErrors(warning ? { date: `Ride date: ${warning}` } : {});
+    setError('');
+  };
   return (
     <Modal
       title={initial.session ? 'Edit your ride' : 'Make room for a ride'}
@@ -1914,10 +1946,10 @@ function ScheduleEditor({
             aria-label="Workout"
             value={workoutId}
             onChange={(event) => {
-              setWorkoutId(event.target.value);
-              if (accessibleValidationPilot) {
-                clearFieldErrors('workoutId', 'date');
-              }
+              const nextWorkoutId = event.target.value;
+              setWorkoutId(nextWorkoutId);
+              if (accessibleValidationPilot && Object.keys(fieldErrors).length)
+                revalidateFieldErrors(nextWorkoutId, date, notes);
             }}
             aria-invalid={fieldErrors.workoutId ? true : undefined}
             aria-describedby={
@@ -1961,10 +1993,10 @@ function ScheduleEditor({
             type="date"
             value={date}
             onChange={(event) => {
-              setDate(event.target.value);
-              if (accessibleValidationPilot) {
-                clearFieldErrors('date');
-              }
+              const nextDate = event.target.value;
+              setDate(nextDate);
+              if (accessibleValidationPilot && Object.keys(fieldErrors).length)
+                revalidateFieldErrors(workoutId, nextDate, notes);
             }}
             required
             aria-invalid={fieldErrors.date ? true : undefined}
@@ -1987,10 +2019,10 @@ function ScheduleEditor({
             value={notes}
             maxLength={1000}
             onChange={(event) => {
-              setNotes(event.target.value);
-              if (accessibleValidationPilot) {
-                clearFieldErrors('notes');
-              }
+              const nextNotes = event.target.value;
+              setNotes(nextNotes);
+              if (accessibleValidationPilot && Object.keys(fieldErrors).length)
+                revalidateFieldErrors(workoutId, date, nextNotes);
             }}
             placeholder="A favorite route, a reminder, a café stop..."
             rows={3}
