@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  connectionError,
   DeviceController,
   type BluetoothBridge,
   type ChooserUpdate,
@@ -529,6 +530,142 @@ function setup() {
 }
 afterEach(() => vi.useRealTimers());
 describe('device lifecycle', () => {
+  it.each([
+    ['NotAllowedError', 'access was denied'],
+    ['SecurityError', 'access was denied'],
+    ['NotFoundError', 'without a selection'],
+    ['NetworkError', 'could not connect'],
+    ['NotSupportedError', 'unavailable in this runtime'],
+    ['TimeoutError', 'timed out'],
+  ])('provides actionable guidance for %s', (name, guidance) => {
+    expect(connectionError(new DOMException('', name))).toContain(guidance);
+  });
+
+  it('surfaces a failed device connection and permits a fresh retry', async () => {
+    const test = setup();
+    const failed = new Device('failed', []);
+    failed.gatt.connect.mockRejectedValueOnce(
+      new DOMException('', 'NetworkError'),
+    );
+    const first = test.controller.connect('trainer');
+    await test.flush();
+    test.pick(failed);
+    await first;
+    expect(test.controller.getSnapshot().trainer).toMatchObject({
+      status: 'error',
+      message: expect.stringContaining('could not connect'),
+    });
+    expect(failed.gatt.disconnect).toHaveBeenCalled();
+
+    const power = new Characteristic(gattUuid(UUID.powerMeasurement));
+    const retry = test.controller.connect('trainer');
+    await test.flush();
+    test.pick(new Device('retry', [service(UUID.cyclingPower, power)]));
+    await retry;
+    power.packet(0, 0, 200, 0);
+    expect(test.controller.getSnapshot().trainer.power?.value).toBe(200);
+    test.controller.stop();
+  });
+
+  it('rejects a heart-rate device without notifying measurements', async () => {
+    const test = setup();
+    const hr = new Characteristic(gattUuid(UUID.heartMeasurement));
+    hr.properties.notify = false;
+    const device = new Device('no-notify', [service(UUID.heartRate, hr)]);
+    const connecting = test.controller.connect('heartRate');
+    await test.flush();
+    test.pick(device);
+    await connecting;
+    expect(test.controller.getSnapshot().heartRate).toMatchObject({
+      status: 'error',
+      message: expect.stringContaining('no notifying standard Heart Rate'),
+    });
+    expect(hr.startNotifications).not.toHaveBeenCalled();
+    expect(device.gatt.disconnect).toHaveBeenCalled();
+    test.controller.stop();
+  });
+
+  it('cancels while opening the chooser and closes a late request without starting discovery', async () => {
+    const test = setup();
+    let finish!: (id: string) => void;
+    vi.mocked(test.bridge.begin).mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const connecting = test.controller.connect('trainer');
+    await vi.waitFor(() => expect(test.bridge.begin).toHaveBeenCalledOnce());
+    await test.controller.cancel();
+    finish('late-scan');
+    await connecting;
+    expect(test.bridge.end).toHaveBeenCalledWith('late-scan');
+    expect(test.bluetooth.requestDevice).not.toHaveBeenCalled();
+    expect(test.controller.getSnapshot()).toMatchObject({
+      selecting: false,
+      trainer: { status: 'disconnected', message: 'Search cancelled.' },
+    });
+    test.controller.stop();
+  });
+
+  it('keeps the active search when another role requests discovery and rejects expired choices', async () => {
+    const test = setup();
+    const connecting = test.controller.connect('trainer');
+    await test.flush();
+    await test.controller.connect('heartRate');
+    expect(test.bluetooth.requestDevice).toHaveBeenCalledOnce();
+    test.update({
+      requestId: 'scan-1',
+      closed: false,
+      devices: [{ id: 'trainer', name: 'Trainer' }],
+    });
+    expect(test.controller.getSnapshot().chooser?.devices).toHaveLength(1);
+    vi.mocked(test.bridge.choose).mockRejectedValueOnce(new Error('expired'));
+    await test.controller.choose('trainer');
+    expect(test.controller.getSnapshot().trainer.warning).toContain(
+      'selection expired',
+    );
+    await test.controller.cancel();
+    await connecting;
+    expect(test.controller.getSnapshot().chooser).toBeUndefined();
+    test.controller.stop();
+  });
+
+  it('rejects selecting a device already used by the other role without interrupting it', async () => {
+    const test = setup();
+    const hr = new Characteristic(gattUuid(UUID.heartMeasurement));
+    const device = new Device('shared', [service(UUID.heartRate, hr)]);
+    const first = test.controller.connect('heartRate');
+    await test.flush();
+    test.pick(device);
+    await first;
+    const second = test.controller.connect('trainer');
+    await test.flush();
+    test.pick(device);
+    await second;
+    expect(test.controller.getSnapshot().trainer.message).toContain(
+      'already used by the other connection',
+    );
+    expect(test.controller.getSnapshot().heartRate.status).toBe('connected');
+    hr.packet(0, 130);
+    expect(test.controller.getSnapshot().heartRate.heartRate?.value).toBe(130);
+    expect(device.gatt.disconnect).not.toHaveBeenCalled();
+    test.controller.stop();
+  });
+
+  it('surfaces discovery cleanup failures while preserving a successful connection', async () => {
+    const test = setup();
+    vi.mocked(test.bridge.end).mockRejectedValueOnce(new Error('cleanup'));
+    const hr = new Characteristic(gattUuid(UUID.heartMeasurement));
+    const connecting = test.controller.connect('heartRate');
+    await test.flush();
+    test.pick(new Device('strap', [service(UUID.heartRate, hr)]));
+    await connecting;
+    expect(test.controller.getSnapshot().heartRate).toMatchObject({
+      status: 'connected',
+      warning: expect.stringContaining('search cleanup failed'),
+    });
+    expect(test.controller.getSnapshot().selecting).toBe(false);
+    test.controller.stop();
+  });
+
   it('keeps trainer and explicitly selected HR separate, switches source and rejects late notifications', async () => {
     const test = setup();
     const power = new Characteristic(gattUuid(UUID.powerMeasurement));
