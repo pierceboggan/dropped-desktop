@@ -112,13 +112,21 @@ Rider state and ride journals are stored as unencrypted JSON with owner-only per
 ```sh
 npm run typecheck
 npm run check:electron
+npm run lint
 npm run format:check
 npm test
+npm run test:coverage
 npm run test:desktop
 npm run test:performance
 npm run test:package
 npm run package
 ```
+
+Use Node 22 and `npm ci` first. `npm test` runs the Vitest unit suite;
+`npm run test:coverage` also prints a source coverage summary and writes HTML
+and LCOV reports to `coverage/`. The report covers renderer and Electron source
+in the unit process, not the separate desktop E2E runs; unexercised files are
+included. Open `coverage/index.html` for line details.
 
 `npm run package` produces an unpacked application in `release/`. The macOS build is unsigned for local development. Signing, notarization, installers, and automatic updates need a later release workflow.
 
@@ -136,7 +144,7 @@ The generated assets are committed, so normal builds need no image-processing to
 
 The Electron E2E suite launches the production build with isolated synthetic rider data. It checks offline behavior and persistence by closing and reopening the desktop process. See [the coverage matrix](docs/testing.md) for exact coverage, performance measurement definitions, and manual review limits.
 
-GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, checks TypeScript and Electron syntax, verifies formatting, runs unit tests, builds, and exercises Electron. Each platform also packages the app and runs the isolated production cases. Failure screenshots/traces, axe reports, and performance measurements stay in private Actions artifacts for seven days.
+GitHub Actions runs on macOS, Ubuntu, and Windows for pull requests and pushes to `main`. It installs from the lockfile, runs ESLint, checks TypeScript and Electron syntax, verifies formatting, runs unit tests, builds, and exercises Electron. Linux also uploads the unit coverage report. Each platform packages the app and runs the isolated production cases. Coverage, failure screenshots/traces, axe reports, and performance measurements stay in Actions artifacts for seven days.
 
 ## Structure
 
