@@ -1985,6 +1985,12 @@ i:is(.sweet-spot, .threshold, .vo2),
   font-size: 12px;
   margin-top: 18px;
 }
+.field-error {
+  display: block;
+}
+.availability .field-error {
+  margin: 0 0 12px;
+}
 .onboarding {
   min-height: 100vh;
   display: grid;

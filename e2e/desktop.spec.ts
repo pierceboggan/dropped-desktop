@@ -42,6 +42,8 @@ let startupMs: number;
 const failures: string[] = [];
 const syntheticProfile = { ...defaultProfile, name: 'Alex', ftp: 220 };
 const evidenceDir = process.env.DROPPED_EVIDENCE_DIR;
+const validationPilotEnabled =
+  process.env.VITE_ACCESSIBLE_VALIDATION_PILOT === 'true';
 const contrastResults: object[] = [];
 
 function launchEnvironment() {
@@ -370,6 +372,109 @@ test('onboarding validates preferences and persists a real Electron profile acro
   expect(
     JSON.parse(await readFile(path.join(dataDir, 'rider-state.json'), 'utf8')),
   ).toEqual(before);
+});
+
+test('validation pilot associates errors with fields and clears them after correction', async ({}, info) => {
+  test.skip(!validationPilotEnabled, 'Enable the owner-only validation pilot.');
+  await launch();
+
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const name = page.getByLabel('What should we call you?');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAttribute('aria-describedby', 'profile-name-error');
+  await expect(page.locator('#profile-name-error')).toHaveText(
+    'Name: Enter your first name.',
+  );
+  await name.fill('Alex');
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#profile-name-error')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  for (const day of ['Tuesday', 'Wednesday', 'Thursday', 'Saturday', 'Sunday'])
+    await page.getByRole('checkbox', { name: day, exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const availability = page.locator('#profile-availability');
+  const monday = page.getByRole('checkbox', { name: 'Monday', exact: true });
+  await expect(monday).toBeFocused();
+  await expect(availability).toHaveAttribute('aria-invalid', 'true');
+  await expect(availability).toHaveAttribute(
+    'aria-describedby',
+    'profile-availability-error',
+  );
+  await expect(page.locator('#profile-availability-error')).toContainText(
+    'Available days: Choose at least one day',
+  );
+  const screenshot = info.outputPath('validation-pilot-errors.png');
+  await page.screenshot({ path: screenshot, fullPage: true });
+  await info.attach('validation-pilot-errors', {
+    path: screenshot,
+    contentType: 'image/png',
+  });
+  await page.getByRole('checkbox', { name: 'Tuesday', exact: true }).check();
+  await expect(availability).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#profile-availability-error')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const ftp = page.getByLabel('Functional threshold power', { exact: true });
+  await ftp.fill('0');
+  await page.getByRole('button', { name: 'Build my first weeks' }).click();
+  await expect(ftp).toBeFocused();
+  await expect(ftp).toHaveAttribute('aria-describedby', 'profile-ftp-error');
+  await expect(page.locator('#profile-ftp-error')).toContainText(
+    'Functional threshold power:',
+  );
+  await ftp.fill('601');
+  await page.getByRole('button', { name: 'Build my first weeks' }).click();
+  await expect(ftp).toBeFocused();
+  await expect(page.locator('#profile-ftp-error')).toBeVisible();
+  await ftp.fill('220');
+  await expect(page.locator('#profile-ftp-error')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Build my first weeks' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Your time. Your training.' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /Rider profile/ }).click();
+  await page.getByRole('button', { name: 'Edit profile', exact: true }).click();
+  const editName = page.getByLabel('What should we call you?');
+  await editName.fill('');
+  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+  await expect(editName).toBeFocused();
+  await expect(editName).toHaveAttribute(
+    'aria-describedby',
+    'profile-name-error',
+  );
+  await editName.fill('Alex');
+  await expect(page.locator('#profile-name-error')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+
+  await page.getByRole('button', { name: /Calendar/ }).click();
+  await page
+    .getByRole('button', { name: 'Schedule a ride', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  const date = dialog.getByLabel('Ride date');
+  await date.fill('');
+  await dialog.getByRole('button', { name: 'Add to calendar' }).click();
+  await expect(date).toBeFocused();
+  await expect(date).toHaveAttribute('aria-invalid', 'true');
+  await expect(date).toHaveAttribute('aria-describedby', 'schedule-date-error');
+  await expect(dialog.locator('#schedule-date-error')).toContainText(
+    'Ride date:',
+  );
+  await date.fill('2026-12-07');
+  await dialog
+    .getByLabel('Workout', { exact: true })
+    .selectOption('recovery-30');
+  await dialog.getByRole('button', { name: 'Add to calendar' }).click();
+  await expect(date).toBeFocused();
+  await expect(dialog.locator('#schedule-date-error')).toContainText(
+    'Ride date:',
+  );
+  await date.fill('2026-12-08');
+  await expect(date).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.locator('#schedule-date-error')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
 });
 
 test('calendar navigation, scheduling, capacity validation, editing and removal work end to end', async ({}, info) => {
