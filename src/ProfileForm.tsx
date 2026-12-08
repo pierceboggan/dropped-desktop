@@ -68,17 +68,27 @@ export default function ProfileForm({
       focusAfterValidation.current = null;
     }
   }, [fieldErrors]);
-  const clearFieldError = (field: ProfileField) =>
-    setFieldErrors((current) => {
-      if (!current[field]) return current;
-      const next = { ...current };
-      delete next[field];
-      return next;
-    });
   const update = <K extends keyof Profile>(key: K, value: Profile[K]) => {
-    setProfile((current) => ({ ...current, [key]: value }));
+    const nextProfile = { ...profile, [key]: value };
+    setProfile(nextProfile);
     const field = profileKeyFields[key];
-    if (accessibleValidationPilot && field) clearFieldError(field);
+    if (accessibleValidationPilot && field && fieldErrors[field]) {
+      const result = profileSchema.safeParse(nextProfile);
+      const mapped: Partial<Record<ProfileField, string>> = result.success
+        ? {}
+        : mapValidationIssues(
+            result.error.issues,
+            (issue) => (issue.path[0] === field ? field : undefined),
+            profileFieldLabels,
+          ).errors;
+      setFieldErrors((current) => {
+        if (!current[field]) return current;
+        const next = { ...current };
+        if (mapped[field]) next[field] = mapped[field];
+        else delete next[field];
+        return next;
+      });
+    }
   };
   const capacity = profile.availability.reduce(
     (sum, minutes) => sum + minutes,

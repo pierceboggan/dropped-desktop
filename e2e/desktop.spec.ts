@@ -436,10 +436,12 @@ test('validation pilot associates errors with fields and clears them after corre
     'Functional threshold power:',
   );
   await ftp.fill('601');
-  await page.getByRole('button', { name: 'Build my first weeks' }).click();
-  await expect(ftp).toBeFocused();
+  await expect(ftp).toHaveAttribute('aria-invalid', 'true');
+  await expect(ftp).toHaveAttribute('aria-describedby', 'profile-ftp-error');
   await expect(page.locator('#profile-ftp-error')).toBeVisible();
+  await expect(ftp).toHaveAccessibleDescription(/Functional threshold power:/);
   await ftp.fill('220');
+  await expect(ftp).not.toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('#profile-ftp-error')).toHaveCount(0);
   await page.getByRole('button', { name: 'Build my first weeks' }).click();
   await expect(
