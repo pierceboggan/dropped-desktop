@@ -37,6 +37,8 @@ function setup(
   const api: RideAPI = apiOverride ?? {
     ...store,
     exportFit: async () => ({ cancelled: false }),
+    stravaEnabled: async () => false,
+    uploadStrava: async () => ({ id: 1, status: 'processing' }),
   };
   const recording = new RecordingController(
     player,
@@ -100,6 +102,8 @@ it('records fractional runtime ticks after asynchronous startup through interval
       return saved;
     },
     exportFit: async () => ({ cancelled: false }),
+    stravaEnabled: async () => false,
+    uploadStrava: async () => ({ id: 1, status: 'processing' }),
   });
   const { recording, player, setTime } = context;
   await recording.start(header().prescription.workout, 200);
@@ -258,6 +262,8 @@ it('pauses on a save failure and retries retained events before explicit resume'
     ...store,
     append,
     exportFit: async () => ({ cancelled: false }),
+    stravaEnabled: async () => false,
+    uploadStrava: async () => ({ id: 1, status: 'processing' }),
   });
   await recording.start(header().prescription.workout, 200);
   advance(1000);
@@ -310,6 +316,8 @@ it('retries the exact ambiguous batch before newer events that arrived in flight
     ...store,
     append,
     exportFit: async () => ({ cancelled: false }),
+    stravaEnabled: async () => false,
+    uploadStrava: async () => ({ id: 1, status: 'processing' }),
   });
   await recording.start(header().prescription.workout, 200);
   advance(1000);

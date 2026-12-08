@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld(
       list: () => ipcRenderer.invoke('rides:list'),
       read: (id) => ipcRenderer.invoke('rides:read', id),
       exportFit: (id) => ipcRenderer.invoke('rides:export-fit', id),
+      stravaEnabled: () => ipcRenderer.invoke('rides:strava-enabled'),
+      uploadStrava: (id) => ipcRenderer.invoke('rides:upload-strava', id),
     }),
     bluetooth: Object.freeze({
       begin: () => ipcRenderer.invoke('bluetooth:begin'),

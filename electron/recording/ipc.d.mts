@@ -11,4 +11,11 @@ export function registerRideIPC(options: {
   trustedSender: (event: IpcMainInvokeEvent) => boolean;
   getWindow: () => BrowserWindow;
   userData: string;
+  strava: {
+    enabled: boolean;
+    upload: (
+      fit: Uint8Array,
+      name: string,
+    ) => Promise<{ id: number; status: string }>;
+  };
 }): RideStore;

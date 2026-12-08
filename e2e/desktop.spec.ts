@@ -852,7 +852,15 @@ test('offline reload, IPC limits, sandbox and denied navigation preserve the des
     process: 'undefined',
     api: ['read', 'write', 'rides', 'bluetooth'],
     bluetoothApi: ['begin', 'choose', 'end', 'onDevices'],
-    rideApi: ['create', 'append', 'list', 'read', 'exportFit'],
+    rideApi: [
+      'create',
+      'append',
+      'list',
+      'read',
+      'exportFit',
+      'stravaEnabled',
+      'uploadStrava',
+    ],
   });
   expect(
     await page.evaluate(async () => {

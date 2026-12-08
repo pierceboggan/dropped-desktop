@@ -123,8 +123,24 @@ wall timestamps and therefore includes a recovery gap between launches.
 Subsecond durations are preserved in millisecond-scaled fields; FIT timestamps
 and power/cadence/heart-rate values use their standard integer precision.
 
-Exports are generated only on request. There are no uploads or third-party
-services. Journals and FIT exports contain local fitness measurements in plain
+FIT exports are generated only on request. Strava uploads are a separate,
+owner-only opt-in: the `DROPPED_STRAVA_EXPORT` feature flag defaults off and
+must be set to `1` in the local launch environment, together with
+`DROPPED_STRAVA_CLIENT_ID` and `DROPPED_STRAVA_CLIENT_SECRET`. Set this only
+for the owner's local installation; this desktop app has no user or account
+roles. Create a Strava API application, configure its authorization callback
+domain as `127.0.0.1`, then launch Dropped with those three variables set (for
+example, `DROPPED_STRAVA_EXPORT=1 DROPPED_STRAVA_CLIENT_ID=... DROPPED_STRAVA_CLIENT_SECRET=... npm start`).
+The app requests only `activity:write`, opens Strava authorization in the
+system browser, and receives the one-time callback on a temporary loopback
+port. The client secret stays in the main process and must not be committed or
+bundled. OAuth tokens are stored in `strava-auth.json` under the app data
+directory with owner-only file permissions where supported; they are local
+plaintext secrets.
+Only completed rides can upload. Upload failures leave the original journal
+unchanged and the existing Export FIT action remains available as a fallback.
+
+Journals and FIT exports contain local fitness measurements in plain
 text/binary form and are not encrypted. Keep backups private.
 
 ## Evidence and limits

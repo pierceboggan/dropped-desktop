@@ -11,6 +11,7 @@ export function registerRideIPC({
   trustedSender,
   getWindow,
   userData,
+  strava,
 }) {
   const store = createRideStore(path.join(userData, 'rides', 'v1'));
   function handle(channel, operation) {
@@ -24,6 +25,21 @@ export function registerRideIPC({
   handle('rides:create', (header) => store.create(header));
   handle('rides:append', (id, events) => store.append(id, events));
   handle('rides:read', (id) => store.read(id));
+  handle('rides:strava-enabled', () => strava.enabled);
+  handle('rides:upload-strava', async (input) => {
+    const id = rideIdSchema.parse(input);
+    const ride = await store.read(id);
+    if (ride.outcome !== 'completed')
+      throw new Error('Only completed rides can be uploaded to Strava.');
+    const name = ride.prescription.workout.name
+      .replace(/[^a-zA-Z0-9 _-]+/g, '')
+      .trim()
+      .slice(0, 60);
+    return strava.upload(
+      await encodeRideFit(store, id),
+      name || 'Dropped ride',
+    );
+  });
   handle('rides:list', () => store.list());
   handle('rides:export-fit', async (input) => {
     const id = rideIdSchema.parse(input);

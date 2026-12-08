@@ -8,6 +8,7 @@ const {
   session,
   nativeImage,
   dialog,
+  shell,
 } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -172,12 +173,20 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     const { registerRideIPC } = await import('./recording/ipc.mjs');
+    const { createStravaExport } = await import('./recording/strava.mjs');
     registerRideIPC({
       ipcMain,
       dialog,
       trustedSender,
       getWindow: () => window,
       userData: app.getPath('userData'),
+      strava: createStravaExport({
+        enabled: process.env.DROPPED_STRAVA_EXPORT === '1',
+        clientId: process.env.DROPPED_STRAVA_CLIENT_ID,
+        clientSecret: process.env.DROPPED_STRAVA_CLIENT_SECRET,
+        tokenPath: path.join(app.getPath('userData'), 'strava-auth.json'),
+        openExternal: (url) => shell.openExternal(url),
+      }),
     });
 
     createWindow = () => {
