@@ -32,6 +32,12 @@ it('guards every IPC route and keeps file paths inside the native save dialog', 
   const showSaveDialog = vi
     .fn()
     .mockResolvedValue({ canceled: false, filePath: selected });
+  const upload = vi.fn(async (_fit: Uint8Array, _name: string) => ({
+    id: 42,
+    status: 'processing',
+  }));
+  const ride = header();
+  ride.prescription.workout.blocks = [ride.prescription.workout.blocks[0]];
   const trusted = {} as IpcMainInvokeEvent;
   const untrusted = {} as IpcMainInvokeEvent;
   const window = {} as BrowserWindow;
@@ -41,10 +47,11 @@ it('guards every IPC route and keeps file paths inside the native save dialog', 
     trustedSender: (event) => event === trusted,
     getWindow: () => window,
     userData: directory,
+    strava: { enabled: true, upload },
   });
   for (const listener of handlers.values())
     await expect(listener(untrusted, header().id)).rejects.toThrow('Untrusted');
-  await handlers.get('rides:create')!(trusted, header());
+  await handlers.get('rides:create')!(trusted, ride);
   await handlers.get('rides:append')!(trusted, header().id, [sample()]);
   await expect(
     handlers.get('rides:read')!(trusted, '../rider-state.json'),
@@ -55,6 +62,57 @@ it('guards every IPC route and keeps file paths inside the native save dialog', 
   expect(await handlers.get('rides:export-fit')!(trusted, header().id)).toEqual(
     { cancelled: false },
   );
+  expect(await handlers.get('rides:strava-enabled')!(trusted)).toBe(true);
+  await expect(
+    handlers.get('rides:upload-strava')!(trusted, header().id),
+  ).rejects.toThrow('Only completed rides');
+  await handlers.get('rides:append')!(trusted, header().id, [
+    {
+      seq: 2,
+      at: header().startedAt + 60000,
+      elapsedMs: 60000,
+      activeMs: 60000,
+      type: 'sample',
+      power: {
+        status: 'fresh',
+        value: 150,
+        observedAt: header().startedAt + 60000,
+      },
+      cadence: { status: 'missing', value: null, observedAt: null },
+      heartRate: { status: 'missing', value: null, observedAt: null },
+    },
+  ]);
+  await handlers.get('rides:append')!(trusted, header().id, [
+    {
+      seq: 3,
+      at: header().startedAt + 60000,
+      elapsedMs: 60000,
+      activeMs: 60000,
+      type: 'interval-end',
+      index: 0,
+      outcome: 'completed',
+    },
+    {
+      seq: 4,
+      at: header().startedAt + 60000,
+      elapsedMs: 60000,
+      activeMs: 60000,
+      type: 'finish',
+      outcome: 'completed',
+    },
+  ]);
+  expect(
+    await handlers.get('rides:upload-strava')!(trusted, header().id),
+  ).toEqual({ id: 42, status: 'processing' });
+  expect(upload).toHaveBeenCalledWith(
+    expect.any(Uint8Array),
+    'Synthetic interval ride',
+  );
+  const uploadFit = await new FitParser({
+    force: false,
+    strict: true,
+  }).parseAsync(Buffer.from(upload.mock.calls[0][0]));
+  expect(uploadFit.records?.[0].power).toBe(150);
   expect(showSaveDialog).toHaveBeenCalledWith(
     window,
     expect.objectContaining({

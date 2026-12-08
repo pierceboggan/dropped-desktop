@@ -88,4 +88,6 @@ export type RideAPI = {
   list: () => Promise<RideList>;
   read: (id: string) => Promise<RideSummary>;
   exportFit: (id: string) => Promise<{ cancelled: boolean }>;
+  stravaEnabled: () => Promise<boolean>;
+  uploadStrava: (id: string) => Promise<{ id: number; status: string }>;
 };
