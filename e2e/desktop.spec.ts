@@ -409,8 +409,8 @@ test('validation pilot associates errors with fields and clears them after corre
   await page.screenshot({
     path: screenshot,
     type: 'jpeg',
-    quality: 80,
-    clip: { x: 670, y: 350, width: 680, height: 550 },
+    quality: 75,
+    clip: { x: 670, y: 365, width: 680, height: 175 },
   });
   await info.attach('validation-pilot-errors', {
     path: screenshot,
