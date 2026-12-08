@@ -18,6 +18,10 @@ For development with hot reload:
 npm run dev
 ```
 
+The owner-only accessible workout-table pilot is opt-in at build time with
+`VITE_ACCESSIBLE_INTERVAL_TABLE=true`; the default build keeps the current
+layout and semantics.
+
 The development server binds to `127.0.0.1:5173`. The Electron process and server stop together. The built app uses its own local `dropped://app/` protocol and runs without a server or internet connection.
 
 `npm run dev:web` opens the reusable renderer through Vite. Browser preview data is stored in that browser's local storage and is separate from desktop data.

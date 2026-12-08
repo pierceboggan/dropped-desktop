@@ -1545,6 +1545,52 @@ i:is(.sweet-spot, .threshold, .vo2),
   font-size: 11px;
   font-weight: 600;
 }
+.semantic-interval-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.semantic-interval-table .interval-table-head {
+  display: table-header-group;
+}
+.semantic-interval-table .interval-row {
+  display: table-row;
+}
+.semantic-interval-table th,
+.semantic-interval-table td {
+  padding: 13px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.semantic-interval-table .interval-table-head th {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+  padding-top: 0;
+}
+.semantic-interval-table .interval-row th[scope='row'] {
+  font-size: 12px;
+  font-weight: 400;
+}
+.semantic-interval-table .interval-row td:nth-child(2) {
+  color: var(--muted);
+}
+.interval-block {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.semantic-interval-table th:nth-child(2),
+.semantic-interval-table td:nth-child(2) {
+  width: 90px;
+}
+.semantic-interval-table th:nth-child(3),
+.semantic-interval-table td:nth-child(3) {
+  width: 90px;
+}
+.semantic-interval-table .interval-row strong {
+  font-size: 11px;
+  font-weight: 600;
+}
 .scheduled-card {
   padding: 21px;
   border-radius: 9px;
@@ -2543,6 +2589,14 @@ i:is(.sweet-spot, .threshold, .vo2),
   .interval-row {
     grid-template-columns: 1fr 55px 65px;
     gap: 8px;
+  }
+  .semantic-interval-table th:nth-child(2),
+  .semantic-interval-table td:nth-child(2) {
+    width: 55px;
+  }
+  .semantic-interval-table th:nth-child(3),
+  .semantic-interval-table td:nth-child(3) {
+    width: 65px;
   }
   .onboarding {
     display: block;

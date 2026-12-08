@@ -142,6 +142,14 @@ const pageTitles: Record<Page, string> = {
   builder: 'Build a training plan',
   adjustments: 'Training adjustments',
 };
+const accessibleIntervalTableEnabled =
+  import.meta.env.VITE_ACCESSIBLE_INTERVAL_TABLE === 'true';
+
+function intervalTarget(block: Workout['blocks'][number], ftp: number | null) {
+  return ftp
+    ? `${Math.round((ftp * block.intensity) / 100)} W`
+    : `${block.intensity}% FTP`;
+}
 
 export default function App() {
   const devices = useDevices();
@@ -1661,28 +1669,58 @@ function WorkoutDetail({
             </div>
           </section>
           <section className="interval-section">
-            <h2>One block at a time</h2>
-            <div className="interval-table">
-              <div className="interval-table-head">
-                <span>Block</span>
-                <span>Time</span>
-                <span>Target</span>
-              </div>
-              {workout.blocks.map((block, index) => (
-                <div className="interval-row" key={index}>
-                  <span>
-                    <i className={intensityCategory(block.intensity)} />
-                    {block.label}
-                  </span>
-                  <span>{block.minutes} min</span>
-                  <strong>
-                    {profile.ftp
-                      ? `${Math.round((profile.ftp * block.intensity) / 100)} W`
-                      : `${block.intensity}% FTP`}
-                  </strong>
+            <h2 id="interval-heading">One block at a time</h2>
+            {accessibleIntervalTableEnabled ? (
+              <table
+                className="interval-table semantic-interval-table"
+                aria-labelledby="interval-heading"
+              >
+                <thead className="interval-table-head">
+                  <tr>
+                    <th scope="col">Block</th>
+                    <th scope="col">Time</th>
+                    <th scope="col">Target</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {workout.blocks.map((block, index) => (
+                    <tr className="interval-row" key={index}>
+                      <th scope="row">
+                        <span className="interval-block">
+                          <i
+                            className={intensityCategory(block.intensity)}
+                            aria-hidden="true"
+                          />
+                          {block.label}
+                        </span>
+                      </th>
+                      <td>{block.minutes} min</td>
+                      <td>
+                        <strong>{intervalTarget(block, profile.ftp)}</strong>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <div className="interval-table">
+                <div className="interval-table-head">
+                  <span>Block</span>
+                  <span>Time</span>
+                  <span>Target</span>
                 </div>
-              ))}
-            </div>
+                {workout.blocks.map((block, index) => (
+                  <div className="interval-row" key={index}>
+                    <span>
+                      <i className={intensityCategory(block.intensity)} />
+                      {block.label}
+                    </span>
+                    <span>{block.minutes} min</span>
+                    <strong>{intervalTarget(block, profile.ftp)}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         </div>
         <aside className="detail-aside">
