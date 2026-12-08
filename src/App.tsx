@@ -1827,11 +1827,10 @@ function ScheduleEditor({
       focusAfterValidation.current = null;
     }
   }, [fieldErrors]);
-  const clearFieldError = (field: ScheduleField) =>
+  const clearFieldErrors = (...fields: ScheduleField[]) =>
     setFieldErrors((current) => {
-      if (!current[field]) return current;
       const next = { ...current };
-      delete next[field];
+      for (const field of fields) delete next[field];
       return next;
     });
   const samePrescription = initial.session?.workoutId === workoutId;
@@ -1917,7 +1916,7 @@ function ScheduleEditor({
             onChange={(event) => {
               setWorkoutId(event.target.value);
               if (accessibleValidationPilot) {
-                clearFieldError('workoutId');
+                clearFieldErrors('workoutId', 'date');
               }
             }}
             aria-invalid={fieldErrors.workoutId ? true : undefined}
@@ -1964,7 +1963,7 @@ function ScheduleEditor({
             onChange={(event) => {
               setDate(event.target.value);
               if (accessibleValidationPilot) {
-                clearFieldError('date');
+                clearFieldErrors('date');
               }
             }}
             required
@@ -1988,7 +1987,7 @@ function ScheduleEditor({
             onChange={(event) => {
               setNotes(event.target.value);
               if (accessibleValidationPilot) {
-                clearFieldError('notes');
+                clearFieldErrors('notes');
               }
             }}
             placeholder="A favorite route, a reminder, a café stop..."

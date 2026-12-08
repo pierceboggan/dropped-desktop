@@ -476,6 +476,11 @@ test('validation pilot associates errors with fields and clears them after corre
   await expect(dialog.locator('#schedule-date-error')).toContainText(
     'Ride date:',
   );
+  await dialog
+    .getByLabel('Workout', { exact: true })
+    .selectOption('endurance-30');
+  await expect(date).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.locator('#schedule-date-error')).toHaveCount(0);
   await date.fill('2026-12-08');
   await expect(date).not.toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.locator('#schedule-date-error')).toHaveCount(0);
