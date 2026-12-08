@@ -405,11 +405,16 @@ test('validation pilot associates errors with fields and clears them after corre
   await expect(page.locator('#profile-availability-error')).toContainText(
     'Available days: Choose at least one day',
   );
-  const screenshot = info.outputPath('validation-pilot-errors.png');
-  await page.screenshot({ path: screenshot, fullPage: true });
+  const screenshot = info.outputPath('validation-pilot-errors.jpg');
+  await page.screenshot({
+    path: screenshot,
+    type: 'jpeg',
+    quality: 80,
+    clip: { x: 670, y: 350, width: 680, height: 550 },
+  });
   await info.attach('validation-pilot-errors', {
     path: screenshot,
-    contentType: 'image/png',
+    contentType: 'image/jpeg',
   });
   await page.getByRole('checkbox', { name: 'Tuesday', exact: true }).check();
   await expect(availability).not.toHaveAttribute('aria-invalid', 'true');
