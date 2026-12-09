@@ -324,6 +324,26 @@ describe('training style eligibility', () => {
         }),
       ).toBe(reason);
 
+    const polarizedAvailability = {
+      ...input,
+      style: 'polarized' as const,
+      experience: 'experienced' as const,
+      weeklyHours: 5,
+      recentWeeklyHours: 4,
+    };
+    expect(
+      styleConflict({
+        ...polarizedAvailability,
+        availability: [30, 30, 30, 30, 0, 0, 0],
+      }),
+    ).toBe(reason);
+    expect(
+      styleConflict({
+        ...polarizedAvailability,
+        availability: [31, 90, 90, 90, 0, 0, 0],
+      }),
+    ).toBeNull();
+
     expect(
       styleConflict({
         ...input,
