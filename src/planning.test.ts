@@ -17,6 +17,7 @@ import {
   demandingWorkout,
   planInputSchema,
   planSessionConflict,
+  styleConflict,
   type PlanInput,
 } from './planning';
 import {
@@ -231,6 +232,108 @@ describe('training plan invariants', () => {
     expect(preview.warnings.join(' ')).toContain('lower ceiling');
     expect(preview.warnings.join(' ')).toContain('shorter than 30');
     expect(preview.weeks[3].addedMinutes).toBe(0);
+  });
+});
+
+describe('training style eligibility', () => {
+  it('allows mostly-easy for new riders and consistency goals', () => {
+    expect(
+      styleConflict({
+        ...input,
+        style: 'mostly-easy',
+        experience: 'new',
+        goal: 'consistency',
+      }),
+    ).toBeNull();
+  });
+
+  it('explains restrictions for new riders and consistency goals', () => {
+    const newRiderReason =
+      'Choose Mostly easy while building a routine as a new or returning rider.';
+    const consistencyReason =
+      'Choose Mostly easy for a consistency goal, or choose a distance or climbing goal for focused intervals.';
+
+    for (const style of ['sweet-spot', 'polarized'] as const) {
+      expect(styleConflict({ ...input, style, experience: 'new' })).toBe(
+        newRiderReason,
+      );
+      expect(
+        styleConflict({
+          ...input,
+          style,
+          experience: 'experienced',
+          goal: 'consistency',
+        }),
+      ).toBe(consistencyReason);
+    }
+  });
+
+  it('reports unmet sweet-spot prerequisites and minimum session length', () => {
+    const reason =
+      'Sweet-spot focus needs 3 riding days, 3 available hours and at least 2 recent hours per week. Choose Mostly easy or revise your availability.';
+
+    for (const override of [
+      { availability: [180, 180, 0, 0, 0, 0, 0] },
+      { weeklyHours: 2 },
+      { recentWeeklyHours: 1 },
+    ])
+      expect(
+        styleConflict({ ...input, style: 'sweet-spot', ...override }),
+      ).toBe(reason);
+
+    expect(
+      styleConflict({
+        ...input,
+        style: 'sweet-spot',
+        availability: [40, 40, 40, 40, 40, 0, 0],
+      }),
+    ).toBe(
+      'This style needs a day with at least 41 minutes for a complete interval workout.',
+    );
+    expect(
+      styleConflict({
+        ...input,
+        style: 'sweet-spot',
+        availability: [41, 40, 40, 40, 40, 0, 0],
+      }),
+    ).toBeNull();
+  });
+
+  it('reports unmet polarized prerequisites and accepts their minimums', () => {
+    const reason =
+      'Polarized needs an experienced rider with 4 riding days, 5 available hours and at least 4 recent hours per week. Choose Mostly easy or revise your availability.';
+
+    expect(
+      styleConflict({
+        ...input,
+        style: 'polarized',
+        experience: 'regular',
+      }),
+    ).toBe(reason);
+    for (const override of [
+      { availability: [0, 0, 150, 150, 0, 0, 0] },
+      { weeklyHours: 4 },
+      { recentWeeklyHours: 3 },
+    ])
+      expect(
+        styleConflict({
+          ...input,
+          style: 'polarized',
+          experience: 'experienced',
+          ...override,
+        }),
+      ).toBe(reason);
+
+    expect(
+      styleConflict({
+        ...input,
+        style: 'polarized',
+        experience: 'experienced',
+        weeklyHours: 5,
+        recentWeeklyHours: 4,
+        availability: [75, 75, 75, 75, 0, 0, 0],
+      }),
+    ).toBeNull();
   });
 });
 
