@@ -107,6 +107,22 @@ function assertInvariants(settings: PlanInput) {
 }
 
 describe('training plan invariants', () => {
+  it('classifies workouts as demanding at 76% intensity, including mixed prescriptions', () => {
+    const workoutAt = (intensities: number[]) => ({
+      ...workoutById('tempo-45'),
+      blocks: intensities.map((intensity) => ({
+        label: 'Interval',
+        minutes: 1,
+        intensity,
+      })),
+    });
+
+    expect(demandingWorkout(workoutAt([75]))).toBe(false);
+    expect(demandingWorkout(workoutAt([76]))).toBe(true);
+    expect(demandingWorkout(workoutAt([60, 75]))).toBe(false);
+    expect(demandingWorkout(workoutAt([60, 76]))).toBe(true);
+  });
+
   it('respects varied sparse/dense availability, experience, budgets and recovery', () => {
     const schedules = [
       [30, 0, 0, 0, 0, 0, 0],
