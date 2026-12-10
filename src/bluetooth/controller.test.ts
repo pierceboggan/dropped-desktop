@@ -155,6 +155,30 @@ describe('selected trainer FTMS adapter', () => {
     },
   );
 
+  it.each(['feature', 'range', 'control', 'status', 'bike'] as const)(
+    'rejects when the required FTMS %s characteristic is missing',
+    async (missing) => {
+      const test = await connectedTrainer();
+      const characteristics = [
+        test.feature,
+        test.range,
+        test.control,
+        test.status,
+        test.bike,
+      ].filter((characteristic) => characteristic !== test[missing]);
+      test.device.services[0] = service(
+        UUID.fitnessMachine,
+        ...characteristics,
+      );
+      await expect(test.controller.openTrainerControl()).rejects.toThrow(
+        /ERG requires/,
+      );
+      expect(test.control.startNotifications).not.toHaveBeenCalled();
+      expect(test.control.writeValueWithResponse).not.toHaveBeenCalled();
+      test.controller.stop();
+    },
+  );
+
   it.each([
     ['feature', [0, 0, 0, 0, 0, 0, 0, 0]],
     ['range', [0, 0, 0xd0, 7, 0, 0]],
@@ -178,6 +202,46 @@ describe('selected trainer FTMS adapter', () => {
     await expect(test.controller.openTrainerControl()).rejects.toThrow(
       /no standard FTMS/,
     );
+    test.controller.stop();
+  });
+
+  it('cleans up when the selected connection is invalidated during discovery', async () => {
+    const test = await connectedTrainer();
+    const priorServiceReads =
+      test.device.gatt.getPrimaryServices.mock.calls.length;
+    let finish!: (services: typeof test.device.services) => void;
+    test.device.gatt.getPrimaryServices.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const failed = test.controller.openTrainerControl().then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await settle();
+    expect(test.device.gatt.getPrimaryServices).toHaveBeenCalledTimes(
+      priorServiceReads + 1,
+    );
+    test.controller.disconnect('trainer');
+    const error = await failed;
+    expect(error).toMatchObject({
+      message: expect.stringMatching(/cancelled/),
+    });
+
+    const reconnecting = test.controller.connect('trainer');
+    await test.flush();
+    test.pick(test.device);
+    await reconnecting;
+    finish(test.device.services);
+    await settle();
+    expect(test.feature.readValue).not.toHaveBeenCalled();
+    expect(test.control.startNotifications).not.toHaveBeenCalled();
+
+    const current = await test.controller.openTrainerControl();
+    expect(current.isCurrent()).toBe(true);
+    current.close();
     test.controller.stop();
   });
 
