@@ -26,10 +26,23 @@ const workout: Workout = {
     { label: 'Third', minutes: 1 / 60, intensity: 40 },
   ],
 };
+const scheduledRide = {
+  id: 'scheduled-recovery',
+  workoutId: workout.id,
+  date: '2026-12-11',
+  notes: 'Keep the effort steady.',
+  source: 'manual' as const,
+};
 const epoch = 1_800_000_000_000;
 const clock = (ms: number) => ({ monotonicMs: ms, wallTimeMs: epoch + ms });
 const start = () =>
   startExecution('same-ride', captureWorkout(workout, 220), clock(0)).state;
+const startScheduled = () =>
+  startExecution(
+    'same-ride',
+    captureWorkout(workout, 220, scheduledRide),
+    clock(0),
+  ).state;
 function checkpoint(state: ExecutionState): ExecutionRecovery {
   return JSON.parse(
     JSON.stringify({
@@ -48,6 +61,34 @@ function checkpoint(state: ExecutionState): ExecutionRecovery {
 }
 
 describe('player recovery', () => {
+  it('preserves scheduled ride metadata and its workout association', () => {
+    const restored = restoreExecution(
+      checkpoint(startScheduled()),
+      clock(60_000),
+    );
+    expect(restored.snapshot.workout.id).toBe(scheduledRide.workoutId);
+    expect(restored.snapshot.scheduled).toEqual({
+      id: scheduledRide.id,
+      date: scheduledRide.date,
+      notes: scheduledRide.notes,
+      source: scheduledRide.source,
+    });
+  });
+
+  it('rejects malformed scheduled ride metadata', () => {
+    const saved = checkpoint(startScheduled());
+    const malformed = {
+      ...saved,
+      snapshot: {
+        ...saved.snapshot,
+        scheduled: { ...saved.snapshot.scheduled!, date: '2026-02-30' },
+      },
+    };
+    expect(() => restoreExecution(malformed, clock(60_000))).toThrow(
+      'checkpoint is invalid',
+    );
+  });
+
   it('round-trips an unfinished ride paused, preserves identity, and excludes process downtime', () => {
     const skipped = updateExecution(start(), 'skip', clock(200)).state;
     const beforeCrash = updateExecution(skipped, 'tick', clock(700)).state;
