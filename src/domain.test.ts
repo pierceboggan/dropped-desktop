@@ -180,6 +180,19 @@ describe('workout catalogue', () => {
     expect(matchbox.category).toBe('vo2');
   });
 
+  it('classifies the inclusive lower and upper bounds of every category', () => {
+    for (const category of CATEGORY_IDS) {
+      const { minIntensity, maxIntensity } = WORKOUT_CATEGORIES[category];
+      expect(intensityCategory(minIntensity)).toBe(category);
+      expect(intensityCategory(maxIntensity)).toBe(category);
+    }
+  });
+
+  it('rejects intensities outside the supported range', () => {
+    expect(() => intensityCategory(-1)).toThrow(RangeError);
+    expect(() => intensityCategory(121)).toThrow(RangeError);
+  });
+
   it('retains the original nine prescriptions and accepts their version-1 calendars', () => {
     for (const minutes of [30, 45, 60, 75, 90, 120]) {
       expect(workoutById(`endurance-${minutes}`).blocks).toEqual([
