@@ -1816,6 +1816,7 @@ function ScheduleEditor({
   const [date, setDate] = useState(initial.date);
   const [notes, setNotes] = useState(initial.session?.notes ?? '');
   const [error, setError] = useState('');
+  const [scheduleConflictError, setScheduleConflictError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<ScheduleField, string>>
   >({});
@@ -1866,11 +1867,13 @@ function ScheduleEditor({
         scheduleFieldLabels,
       );
       setFieldErrors(mapped.errors);
+      setScheduleConflictError('');
       setError('');
       return;
     }
     const warning = scheduleConflict(state, result.data);
-    setFieldErrors(warning ? { date: `Ride date: ${warning}` } : {});
+    setFieldErrors({});
+    setScheduleConflictError(warning ?? '');
     setError('');
   };
   return (
@@ -1907,25 +1910,30 @@ function ScheduleEditor({
                 scheduleFieldLabels,
               );
               setFieldErrors(mapped.errors);
+              setScheduleConflictError('');
               focusAfterValidation.current = mapped.firstField ?? null;
               setError(mapped.firstField ? '' : result.error.issues[0].message);
               return;
             }
+            setScheduleConflictError('');
             setError(result.error.issues[0].message);
             return;
           }
           const warning = scheduleConflict(state, result.data);
           if (warning) {
             if (accessibleValidationPilot) {
-              setFieldErrors({ date: `Ride date: ${warning}` });
-              focusAfterValidation.current = 'date';
+              setFieldErrors({});
+              setScheduleConflictError(warning);
+              focusAfterValidation.current = null;
               setError('');
               return;
             }
+            setScheduleConflictError('');
             setError(warning);
             return;
           }
           setFieldErrors({});
+          setScheduleConflictError('');
           setError('');
           try {
             await onSave(result.data);
@@ -1948,7 +1956,10 @@ function ScheduleEditor({
             onChange={(event) => {
               const nextWorkoutId = event.target.value;
               setWorkoutId(nextWorkoutId);
-              if (accessibleValidationPilot && Object.keys(fieldErrors).length)
+              if (
+                accessibleValidationPilot &&
+                (Object.keys(fieldErrors).length || scheduleConflictError)
+              )
                 revalidateFieldErrors(nextWorkoutId, date, notes);
             }}
             aria-invalid={fieldErrors.workoutId ? true : undefined}
@@ -1995,7 +2006,10 @@ function ScheduleEditor({
             onChange={(event) => {
               const nextDate = event.target.value;
               setDate(nextDate);
-              if (accessibleValidationPilot && Object.keys(fieldErrors).length)
+              if (
+                accessibleValidationPilot &&
+                (Object.keys(fieldErrors).length || scheduleConflictError)
+              )
                 revalidateFieldErrors(workoutId, nextDate, notes);
             }}
             required
@@ -2021,7 +2035,10 @@ function ScheduleEditor({
             onChange={(event) => {
               const nextNotes = event.target.value;
               setNotes(nextNotes);
-              if (accessibleValidationPilot && Object.keys(fieldErrors).length)
+              if (
+                accessibleValidationPilot &&
+                (Object.keys(fieldErrors).length || scheduleConflictError)
+              )
                 revalidateFieldErrors(workoutId, date, nextNotes);
             }}
             placeholder="A favorite route, a reminder, a café stop..."
@@ -2041,6 +2058,11 @@ function ScheduleEditor({
           Rides stay within their saved plan limits and the combined calendar.
           Rides outside a plan use your profile availability.
         </p>
+        {scheduleConflictError && (
+          <p className="form-error" role="alert">
+            {scheduleConflictError}
+          </p>
+        )}
         {error && (
           <p className="form-error" role="alert">
             {error}

@@ -34,6 +34,7 @@ import {
   workoutById,
   type RiderState,
 } from '../src/domain';
+import { applyPlan, buildPlan, type PlanInput } from '../src/planning';
 
 let app: ElectronApplication;
 let page: Page;
@@ -478,23 +479,57 @@ test('validation pilot associates errors with fields and clears them after corre
     'Ride date:',
   );
   await date.fill('2026-12-07');
-  const workout = dialog.getByLabel('Workout', { exact: true });
-  await workout.selectOption('recovery-30');
-  await dialog.getByRole('button', { name: 'Add to calendar' }).click();
-  await expect(date).toBeFocused();
-  await expect(dialog.locator('#schedule-date-error')).toContainText(
-    'Ride date:',
-  );
-  await date.fill('2026-12-14');
-  await expect(date).toHaveAttribute('aria-invalid', 'true');
-  await expect(dialog.locator('#schedule-date-error')).toBeVisible();
-  await workout.selectOption('endurance-30');
-  await expect(date).toHaveAttribute('aria-invalid', 'true');
-  await expect(dialog.locator('#schedule-date-error')).toBeVisible();
   await date.fill('2026-12-08');
   await expect(date).not.toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.locator('#schedule-date-error')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+});
+
+test('validation pilot keeps workout-driven schedule conflicts at form level', async () => {
+  test.skip(!validationPilotEnabled, 'Enable the owner-only validation pilot.');
+  const planInput: PlanInput = {
+    startDate: '2026-11-02',
+    weeks: 4,
+    goal: 'endurance',
+    experience: 'regular',
+    weeklyHours: 2,
+    recentWeeklyHours: 2,
+    availability: [240, 240, 240, 240, 240, 240, 240],
+    style: 'mostly-easy',
+  };
+  const preview = buildPlan(planInput, [], '2026-11-02');
+  const applied = applyPlan(preview, [], '2026-11-02');
+  const seed = generatePlan(syntheticProfile, '2026-11-03');
+  const existingRide = {
+    id: 'existing-ride',
+    date: '2026-11-02',
+    workoutId: 'endurance-60',
+    notes: '',
+    source: 'manual' as const,
+  };
+  applied.sessions = [existingRide];
+  applied.plan.sessionIds = [existingRide.id];
+  seed.sessions = [existingRide];
+  seed.trainingPlans = [applied.plan];
+  const date = addDays(planInput.startDate, 1);
+  await launch(seed);
+
+  await page.getByRole('button', { name: /Calendar/ }).click();
+  await page
+    .getByRole('button', { name: 'Schedule a ride', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  const dateInput = dialog.getByLabel('Ride date');
+  const workout = dialog.getByLabel('Workout', { exact: true });
+  await dateInput.fill(date);
+  await workout.selectOption('endurance-90');
+  await dialog.getByRole('button', { name: 'Add to calendar' }).click();
+
+  await expect(dialog.getByRole('alert')).toContainText('plan limit');
+  await expect(dateInput).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(workout).not.toHaveAttribute('aria-invalid', 'true');
+  await workout.selectOption('endurance-30');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
 test('calendar navigation, scheduling, capacity validation, editing and removal work end to end', async ({}, info) => {
