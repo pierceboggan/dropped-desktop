@@ -273,6 +273,43 @@ it('pauses on a save failure and retries retained events before explicit resume'
   await recording.flush();
   expect((await store.read(header().id)).activeMs).toBe(2000);
 });
+it('retries ride creation after startup failure without replacing the workout', async () => {
+  const store = createRideStore(directory);
+  const create = vi.fn(store.create);
+  create.mockRejectedValueOnce(new Error('Synthetic ride creation failure'));
+  const { recording, player, setTime } = setup({
+    ...store,
+    create,
+    exportFit: async () => ({ cancelled: false }),
+  });
+  const rideId = header().id;
+
+  await expect(
+    recording.start(header().prescription.workout, 200),
+  ).rejects.toThrow('Synthetic ride creation failure');
+  expect(player.getSnapshot()).toMatchObject({ id: rideId, status: 'paused' });
+  expect(recording.getSnapshot().error).toBe('Synthetic ride creation failure');
+  expect(await store.list()).toMatchObject({ rides: [], errors: [] });
+
+  await recording.retry();
+  expect(create).toHaveBeenCalledTimes(2);
+  expect(await store.list()).toMatchObject({
+    rides: [expect.objectContaining({ id: rideId, status: 'paused' })],
+    errors: [],
+  });
+
+  recording.command('resume');
+  setTime(11000);
+  player.tick();
+  await recording.flush();
+  const rides = await store.list();
+  expect(rides.rides).toHaveLength(1);
+  expect(rides.rides[0]).toMatchObject({
+    id: rideId,
+    status: 'recording',
+    activeMs: 1000,
+  });
+});
 it('records a wall-clock discontinuity as paused without backdating below prior saves', async () => {
   const { recording, player, store, advance } = setup();
   await recording.start(header().prescription.workout, 200);
