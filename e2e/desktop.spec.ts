@@ -485,7 +485,7 @@ test('validation pilot associates errors with fields and clears them after corre
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
 });
 
-test('validation pilot keeps workout-driven schedule conflicts at form level', async () => {
+test('validation pilot keeps workout-driven schedule conflicts at form level', async ({}, info) => {
   test.skip(!validationPilotEnabled, 'Enable the owner-only validation pilot.');
   const planInput: PlanInput = {
     startDate: '2026-11-02',
@@ -528,6 +528,12 @@ test('validation pilot keeps workout-driven schedule conflicts at form level', a
   await expect(dialog.getByRole('alert')).toContainText('plan limit');
   await expect(dateInput).not.toHaveAttribute('aria-invalid', 'true');
   await expect(workout).not.toHaveAttribute('aria-invalid', 'true');
+  const screenshot = info.outputPath('schedule-conflict-form-warning.jpg');
+  await dialog.screenshot({ path: screenshot, type: 'jpeg', quality: 60 });
+  await info.attach('schedule-conflict-form-warning', {
+    path: screenshot,
+    contentType: 'image/jpeg',
+  });
   await workout.selectOption('endurance-30');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
