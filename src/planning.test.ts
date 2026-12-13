@@ -340,7 +340,13 @@ describe('training style eligibility', () => {
     expect(
       styleConflict({
         ...polarizedAvailability,
-        availability: [31, 90, 90, 90, 0, 0, 0],
+        availability: [30, 90, 90, 90, 0, 0, 0],
+      }),
+    ).toBeNull();
+    expect(
+      styleConflict({
+        ...polarizedAvailability,
+        availability: [31, 90, 90, 89, 0, 0, 0],
       }),
     ).toBeNull();
 
