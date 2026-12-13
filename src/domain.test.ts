@@ -263,6 +263,26 @@ describe('rider preferences', () => {
     ).toBe('Alex');
   });
 });
+describe('persisted rider state', () => {
+  it('accepts known built-in favorites and rejects unknown favorite IDs', () => {
+    const state = generatePlan(
+      { ...defaultProfile, name: 'Alex' },
+      '2026-11-03',
+    );
+    expect(
+      stateSchema.safeParse({
+        ...state,
+        favoriteWorkoutIds: ['endurance-30'],
+      }).success,
+    ).toBe(true);
+    expect(
+      stateSchema.safeParse({
+        ...state,
+        favoriteWorkoutIds: ['unknown-workout'],
+      }).success,
+    ).toBe(false);
+  });
+});
 describe('date math', () => {
   it('uses local calendar days across year and daylight-saving boundaries', () => {
     expect(monday('2026-11-04')).toBe('2026-11-02');
