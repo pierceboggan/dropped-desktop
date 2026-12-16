@@ -510,8 +510,20 @@ test('workout library and detail show real intervals, optional power targets and
   ).toBeVisible();
   await page.getByRole('button', { name: 'Show all workouts' }).click();
   await page.getByRole('button', { name: /Rolling hills/ }).click();
+  if (process.env.VITE_ACCESSIBLE_INTERVAL_TABLE === 'true') {
+    const table = page.getByRole('table', { name: 'One block at a time' });
+    await expect(table.getByRole('columnheader')).toHaveText([
+      'Block',
+      'Time',
+      'Target',
+    ]);
+    await expect(table.getByRole('rowheader')).toHaveCount(7);
+  } else {
+    await expect(page.getByRole('table')).toHaveCount(0);
+  }
   await expect(page.locator('.interval-row')).toHaveCount(7);
   await expect(page.locator('.interval-row').nth(1)).toContainText('180 W');
+  await page.locator('.interval-section').scrollIntoViewIfNeeded();
   await evidence('Dropped - Workout detail', info);
   await accessibility(info, 'detail');
   await app.evaluate(({ BrowserWindow }) =>
@@ -1022,6 +1034,12 @@ test('offline edits and optional FTP work, with keyboard focus contained in the 
   await page.context().setOffline(true);
   await page.locator('.workout-tile').first().click();
   await expect(page.locator('.interval-row').first()).toContainText('% FTP');
+  if (process.env.VITE_ACCESSIBLE_INTERVAL_TABLE === 'true') {
+    const table = page.getByRole('table', { name: 'One block at a time' });
+    await expect(
+      table.getByRole('row').nth(1).getByRole('cell').nth(1),
+    ).toContainText('% FTP');
+  }
   await page.getByRole('button', { name: 'Edit scheduled ride' }).click();
   const editedDate = await page.getByLabel('Ride date').inputValue();
   const editedWorkout = await page
