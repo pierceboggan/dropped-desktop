@@ -1925,7 +1925,7 @@ i:is(.sweet-spot, .threshold, .vo2),
   gap: 11px;
   margin-top: 29px;
 }
-.hours-field > span {
+.hours-field > label {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2030,6 +2030,12 @@ i:is(.sweet-spot, .threshold, .vo2),
   border: 1px solid var(--error-border);
   font-size: 12px;
   margin-top: 18px;
+}
+.field-error {
+  display: block;
+}
+.availability .field-error {
+  margin: 0 0 12px;
 }
 .onboarding {
   min-height: 100vh;

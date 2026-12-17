@@ -34,6 +34,7 @@ import {
   workoutById,
   type RiderState,
 } from '../src/domain';
+import { applyPlan, buildPlan, type PlanInput } from '../src/planning';
 
 let app: ElectronApplication;
 let page: Page;
@@ -42,6 +43,8 @@ let startupMs: number;
 const failures: string[] = [];
 const syntheticProfile = { ...defaultProfile, name: 'Alex', ftp: 220 };
 const evidenceDir = process.env.DROPPED_EVIDENCE_DIR;
+const validationPilotEnabled =
+  process.env.VITE_ACCESSIBLE_VALIDATION_PILOT === 'true';
 const contrastResults: object[] = [];
 
 function launchEnvironment() {
@@ -370,6 +373,169 @@ test('onboarding validates preferences and persists a real Electron profile acro
   expect(
     JSON.parse(await readFile(path.join(dataDir, 'rider-state.json'), 'utf8')),
   ).toEqual(before);
+});
+
+test('validation pilot associates errors with fields and clears them after correction', async ({}, info) => {
+  test.skip(!validationPilotEnabled, 'Enable the owner-only validation pilot.');
+  await launch();
+
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const name = page.getByLabel('What should we call you?');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleName('What should we call you?');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAttribute('aria-describedby', 'profile-name-error');
+  await expect(name).toHaveAccessibleDescription(
+    'Name: Enter your first name.',
+  );
+  await expect(page.locator('#profile-name-error')).toHaveText(
+    'Name: Enter your first name.',
+  );
+  await name.fill('Alex');
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#profile-name-error')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  for (const day of ['Tuesday', 'Wednesday', 'Thursday', 'Saturday', 'Sunday'])
+    await page.getByRole('checkbox', { name: day, exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const availability = page.locator('#profile-availability');
+  const monday = page.getByRole('checkbox', { name: 'Monday', exact: true });
+  await expect(monday).toBeFocused();
+  await expect(availability).toHaveAttribute('aria-invalid', 'true');
+  await expect(availability).toHaveAttribute(
+    'aria-describedby',
+    'profile-availability-error',
+  );
+  await expect(page.locator('#profile-availability-error')).toContainText(
+    'Available days: Choose at least one day',
+  );
+  const screenshot = info.outputPath('validation-pilot-errors.jpg');
+  await page.screenshot({
+    path: screenshot,
+    type: 'jpeg',
+    quality: 75,
+    clip: { x: 670, y: 365, width: 680, height: 175 },
+  });
+  await info.attach('validation-pilot-errors', {
+    path: screenshot,
+    contentType: 'image/jpeg',
+  });
+  await page.getByRole('checkbox', { name: 'Tuesday', exact: true }).check();
+  await expect(availability).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#profile-availability-error')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const ftp = page.getByLabel('Functional threshold power', { exact: true });
+  await ftp.fill('0');
+  await page.getByRole('button', { name: 'Build my first weeks' }).click();
+  await expect(ftp).toBeFocused();
+  await expect(ftp).toHaveAccessibleName('Functional threshold power');
+  await expect(ftp).toHaveAttribute('aria-describedby', 'profile-ftp-error');
+  await expect(ftp).toHaveAccessibleDescription(/Functional threshold power:/);
+  await expect(page.locator('#profile-ftp-error')).toContainText(
+    'Functional threshold power:',
+  );
+  await ftp.fill('601');
+  await expect(ftp).toHaveAttribute('aria-invalid', 'true');
+  await expect(ftp).toHaveAttribute('aria-describedby', 'profile-ftp-error');
+  await expect(page.locator('#profile-ftp-error')).toBeVisible();
+  await expect(ftp).toHaveAccessibleDescription(/Functional threshold power:/);
+  await ftp.fill('220');
+  await expect(ftp).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#profile-ftp-error')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Build my first weeks' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Your time. Your training.' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /Rider profile/ }).click();
+  await page.getByRole('button', { name: 'Edit profile', exact: true }).click();
+  const editName = page.getByLabel('What should we call you?');
+  await editName.fill('');
+  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+  await expect(editName).toBeFocused();
+  await expect(editName).toHaveAttribute(
+    'aria-describedby',
+    'profile-name-error',
+  );
+  await editName.fill('Alex');
+  await expect(page.locator('#profile-name-error')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+
+  await page.getByRole('button', { name: /Calendar/ }).click();
+  await page
+    .getByRole('button', { name: 'Schedule a ride', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  const date = dialog.getByLabel('Ride date');
+  await date.fill('');
+  await dialog.getByRole('button', { name: 'Add to calendar' }).click();
+  await expect(date).toBeFocused();
+  await expect(date).toHaveAccessibleName('Ride date');
+  await expect(date).toHaveAttribute('aria-invalid', 'true');
+  await expect(date).toHaveAttribute('aria-describedby', 'schedule-date-error');
+  await expect(date).toHaveAccessibleDescription(/Ride date:/);
+  await expect(dialog.locator('#schedule-date-error')).toContainText(
+    'Ride date:',
+  );
+  await date.fill('2026-12-07');
+  await date.fill('2026-12-08');
+  await expect(date).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.locator('#schedule-date-error')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+});
+
+test('validation pilot keeps workout-driven schedule conflicts at form level', async ({}, info) => {
+  test.skip(!validationPilotEnabled, 'Enable the owner-only validation pilot.');
+  const planInput: PlanInput = {
+    startDate: '2026-11-02',
+    weeks: 4,
+    goal: 'endurance',
+    experience: 'regular',
+    weeklyHours: 2,
+    recentWeeklyHours: 2,
+    availability: [240, 240, 240, 240, 240, 240, 240],
+    style: 'mostly-easy',
+  };
+  const preview = buildPlan(planInput, [], '2026-11-02');
+  const applied = applyPlan(preview, [], '2026-11-02');
+  const seed = generatePlan(syntheticProfile, '2026-11-03');
+  const existingRide = {
+    id: 'existing-ride',
+    date: '2026-11-02',
+    workoutId: 'endurance-60',
+    notes: '',
+    source: 'manual' as const,
+  };
+  applied.sessions = [existingRide];
+  applied.plan.sessionIds = [existingRide.id];
+  seed.sessions = [existingRide];
+  seed.trainingPlans = [applied.plan];
+  const date = addDays(planInput.startDate, 1);
+  await launch(seed);
+
+  await page.getByRole('button', { name: /Calendar/ }).click();
+  await page
+    .getByRole('button', { name: 'Schedule a ride', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  const dateInput = dialog.getByLabel('Ride date');
+  const workout = dialog.getByLabel('Workout', { exact: true });
+  await dateInput.fill(date);
+  await workout.selectOption('endurance-90');
+  await dialog.getByRole('button', { name: 'Add to calendar' }).click();
+
+  await expect(dialog.getByRole('alert')).toContainText('plan limit');
+  await expect(dateInput).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(workout).not.toHaveAttribute('aria-invalid', 'true');
+  const screenshot = info.outputPath('schedule-conflict-form-warning.jpg');
+  await dialog.screenshot({ path: screenshot, type: 'jpeg', quality: 60 });
+  await info.attach('schedule-conflict-form-warning', {
+    path: screenshot,
+    contentType: 'image/jpeg',
+  });
+  await workout.selectOption('endurance-30');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
 test('calendar navigation, scheduling, capacity validation, editing and removal work end to end', async ({}, info) => {
