@@ -19,6 +19,7 @@ import {
   planSessionConflict,
   type PlanInput,
 } from './planning';
+import { planWeekSchema } from './planning-schema';
 import {
   duplicateWorkout,
   resolveSessionWorkout,
@@ -105,6 +106,40 @@ function assertInvariants(settings: PlanInput) {
   }
   return preview;
 }
+
+describe('plan week schema', () => {
+  const validWeek = {
+    startDate: '2026-11-09',
+    phase: 'build',
+    targetMinutes: 600,
+  };
+
+  it('accepts a valid plan week', () => {
+    expect(planWeekSchema.safeParse(validWeek).success).toBe(true);
+  });
+
+  it('rejects a non-Monday start date', () => {
+    expect(
+      planWeekSchema.safeParse({ ...validWeek, startDate: '2026-11-10' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('rejects an unsupported phase', () => {
+    expect(
+      planWeekSchema.safeParse({ ...validWeek, phase: 'unsupported' }).success,
+    ).toBe(false);
+  });
+
+  it.each([
+    ['below the minimum', -1],
+    ['above the maximum', 901],
+  ])('rejects target minutes %s', (_boundary, targetMinutes) => {
+    expect(
+      planWeekSchema.safeParse({ ...validWeek, targetMinutes }).success,
+    ).toBe(false);
+  });
+});
 
 describe('training plan invariants', () => {
   it('respects varied sparse/dense availability, experience, budgets and recovery', () => {
