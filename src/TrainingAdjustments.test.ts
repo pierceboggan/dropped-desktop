@@ -7,7 +7,18 @@ import {
 } from './domain';
 import { snapshotWorkout } from './personal-workouts';
 import type { RideList, RideSummary } from './recording/types';
-import { adaptationContext } from './TrainingAdjustments';
+import { adaptationContext, requestRideHistory } from './TrainingAdjustments';
+import { reviewAdaptations } from './adaptations';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (cause: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
 
 function fixture() {
   const state = generatePlan(
@@ -132,5 +143,97 @@ describe('adaptation context adapter', () => {
     expect(context.rides).toBe(history.rides);
     expect(context.feedback).toBe(state.effortFeedback);
     expect(context.receipts).toBe(state.adaptationReceipts);
+  });
+});
+
+describe('ride history requests', () => {
+  it('keeps stale history from replacing the current review', async () => {
+    const requests = [deferred<RideList>(), deferred<RideList>()];
+    let requestIndex = 0;
+    const api = { list: () => requests[requestIndex++].promise };
+    const state = fixture();
+    let history: RideList | null = null;
+    let error = '';
+    const onResult = (result: RideList) => {
+      history = result;
+      error = '';
+    };
+    const onError = (cause: unknown) => {
+      error = cause instanceof Error ? cause.message : 'Read failed';
+    };
+
+    const cancelStale = requestRideHistory(api, onResult, onError);
+    requestRideHistory(api, onResult, onError);
+    cancelStale();
+
+    const latest = { rides: [ride()], errors: [] };
+    requests[1].resolve(latest);
+    await requests[1].promise;
+    await Promise.resolve();
+
+    const currentReview = () =>
+      history &&
+      reviewAdaptations(
+        adaptationContext(state, history, 'plan'),
+        new Date('2026-11-08T12:00:00').getTime(),
+      );
+    expect(history).toBe(latest);
+    expect(currentReview()?.notices).not.toContain(
+      'Ride history needs to finish loading without errors before review.',
+    );
+
+    requests[0].resolve({
+      rides: [],
+      errors: [{ id: 'stale', message: 'Outdated history error' }],
+    });
+    await requests[0].promise;
+    await Promise.resolve();
+
+    expect(history).toBe(latest);
+    expect(error).toBe('');
+    expect(currentReview()?.notices).not.toContain(
+      'Ride history needs to finish loading without errors before review.',
+    );
+  });
+
+  it('ignores a stale rejection after the current read succeeds', async () => {
+    const requests = [deferred<RideList>(), deferred<RideList>()];
+    let requestIndex = 0;
+    const api = { list: () => requests[requestIndex++].promise };
+    const latest = { rides: [ride()], errors: [] };
+    let history: RideList | null = null;
+    let error = '';
+
+    const cancelStale = requestRideHistory(
+      api,
+      (result) => {
+        history = result;
+        error = '';
+      },
+      (cause) => {
+        error = cause instanceof Error ? cause.message : 'Read failed';
+      },
+    );
+    requestRideHistory(
+      api,
+      (result) => {
+        history = result;
+        error = '';
+      },
+      (cause) => {
+        error = cause instanceof Error ? cause.message : 'Read failed';
+      },
+    );
+    cancelStale();
+
+    requests[1].resolve(latest);
+    await requests[1].promise;
+    await Promise.resolve();
+    requests[0].reject(new Error('Outdated read failed'));
+    await requests[0].promise.catch(() => undefined);
+    await Promise.resolve();
+
+    expect(history).toBe(latest);
+    expect(error).toBe('');
   });
 });

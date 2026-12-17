@@ -33,6 +33,25 @@ export function adaptationContext(
   };
 }
 
+export function requestRideHistory(
+  api: Pick<RideAPI, 'list'>,
+  onResult: (result: RideList) => void,
+  onError: (cause: unknown) => void,
+): () => void {
+  let active = true;
+  api.list().then(
+    (result) => {
+      if (active) onResult(result);
+    },
+    (cause) => {
+      if (active) onError(cause);
+    },
+  );
+  return () => {
+    active = false;
+  };
+}
+
 export default function TrainingAdjustments({
   state,
   api,
@@ -52,30 +71,23 @@ export default function TrainingAdjustments({
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    let active = true;
     setLoadingEvidence(true);
-    api.list().then(
+    return requestRideHistory(
+      api,
       (result) => {
-        if (active) {
-          setHistory(result);
-          setError('');
-          setLoadingEvidence(false);
-        }
+        setHistory(result);
+        setError('');
+        setLoadingEvidence(false);
       },
       (cause) => {
-        if (active) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : 'Ride history could not be read.',
-          );
-          setLoadingEvidence(false);
-        }
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : 'Ride history could not be read.',
+        );
+        setLoadingEvidence(false);
       },
     );
-    return () => {
-      active = false;
-    };
   }, [api, state, revision]);
   const review = history
     ? reviewAdaptations(adaptationContext(state, history, planId))
