@@ -100,13 +100,13 @@ Production is offline. Browser development permits a loopback WebSocket for Vite
 
 ## Performance method
 
-Each performance run uses a fresh data folder and a 1,000-session fixture spread across 1,000 dates. The metrics file records the host platform and Electron version with:
+Each performance run uses a fresh data folder and a 1,000-session fixture spread across 1,000 dates. The metrics file records the host platform and Electron version, startup time, and navigation/calendar timings for the same workload with renderer CPU throttling disabled and enabled at a four-times slowdown using Playwright CDP:
 
-- `startupMs`: process launch through first visible heading and font readiness.
-- `navigationMs`: clicking the workout library through rendering of all 60 workout cards.
-- `calendarMs`: returning to the calendar and advancing a week through visibility of seven sessions.
+- `startupMs`: process launch through first visible heading and font readiness, before the CDP throttle is applied.
+- `cpuThrottleRate`: the enabled renderer CPU slowdown rate (`4`); the unthrottled run uses rate `1`.
+- `unthrottled` and `throttled`: each has `navigationMs` (clicking the workout library through rendering all 60 workout cards) and `calendarMs` (returning to the calendar and advancing a week through visibility of seven sessions).
 
-Measurements include Playwright input and assertion overhead. Run several times on the same machine for comparisons; a single value is not a percentile or a hardware-independent claim.
+Measurements include Playwright input and assertion overhead. Throttled timings are informational and have no CI thresholds. Run several times on the same machine for comparisons; a single value is not a percentile or a hardware-independent claim.
 
 The current gates (15 seconds startup, 3 seconds navigation, 5 seconds calendar) are generous regression guards for shared CI machines. They are not product latency targets. Nightly performance reviews should inspect the JSON and compare repeated measurements before proposing changes. Dense same-day schedules, long-running memory growth, battery use, and low-end hardware remain manual or future benchmarks.
 
