@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  connectionError,
   DeviceController,
   type BluetoothBridge,
   type ChooserUpdate,
@@ -68,6 +69,52 @@ function ftmsTrainer() {
 const settle = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 };
+
+describe('Bluetooth connection error guidance', () => {
+  it.each([
+    [
+      'NotAllowedError',
+      'Bluetooth access was denied. Allow Dropped in your system Bluetooth privacy settings, then try again.',
+    ],
+    [
+      'SecurityError',
+      'Bluetooth access was denied. Allow Dropped in your system Bluetooth privacy settings, then try again.',
+    ],
+    [
+      'NotFoundError',
+      'Search ended without a selection. Check that Bluetooth is on and the device is awake and broadcasting, then search again.',
+    ],
+    [
+      'NetworkError',
+      'The device could not connect. Bring it closer and disconnect it from other apps or computers, then retry.',
+    ],
+    [
+      'NotSupportedError',
+      'Bluetooth is unavailable in this runtime. Use the desktop app on macOS or Windows with a Bluetooth Low Energy adapter.',
+    ],
+    [
+      'TimeoutError',
+      'Connection timed out. Wake the device, free its Bluetooth connection in other apps, then retry.',
+    ],
+  ])('maps %s to specific recovery guidance', (name, message) => {
+    const cause = new Error();
+    cause.name = name;
+    expect(connectionError(cause)).toBe(message);
+  });
+
+  it('preserves compatibility guidance and uses generic guidance for unknown causes', () => {
+    const compatibility = new Error('This trainer does not support FTMS.');
+    compatibility.name = 'CompatibilityError';
+    expect(connectionError(compatibility)).toBe(compatibility.message);
+
+    const generic =
+      'Bluetooth could not complete the request. Check system permissions and adapter availability, then retry.';
+    const unknown = new Error('Unexpected browser failure.');
+    expect(connectionError(unknown)).toBe(generic);
+    expect(connectionError({ name: 'NetworkError' })).toBe(generic);
+  });
+});
+
 async function connectedTrainer() {
   const test = setup();
   const trainer = ftmsTrainer();
