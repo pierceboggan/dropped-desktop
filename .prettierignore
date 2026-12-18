@@ -3,6 +3,7 @@ dist
 release
 test-results
 playwright-report
+coverage
 .desktop-test-data
 package-lock.json
 .impeccable/hook.cache.json
