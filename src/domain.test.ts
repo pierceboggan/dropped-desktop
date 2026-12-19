@@ -10,6 +10,7 @@ import {
   generatePlan,
   intensityCategory,
   monday,
+  parseDate,
   profileSchema,
   stateSchema,
   weekMinutes,
@@ -264,6 +265,26 @@ describe('rider preferences', () => {
   });
 });
 describe('date math', () => {
+  it('parses leap days and daylight-saving boundary dates at local noon', () => {
+    for (const value of [
+      '2024-02-29',
+      '2026-03-07',
+      '2026-03-08',
+      '2026-03-09',
+      '2026-10-31',
+      '2026-11-01',
+      '2026-11-02',
+    ]) {
+      const date = parseDate(value);
+      expect([
+        date.getFullYear(),
+        date.getMonth() + 1,
+        date.getDate(),
+        date.getHours(),
+      ]).toEqual([...value.split('-').map(Number), 12]);
+    }
+  });
+
   it('uses local calendar days across year and daylight-saving boundaries', () => {
     expect(monday('2026-11-04')).toBe('2026-11-02');
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
