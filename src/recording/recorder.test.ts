@@ -21,6 +21,8 @@ function api() {
     read: vi.fn(async () => state),
     list: vi.fn(async () => ({ rides: [state], errors: [] })),
     exportFit: vi.fn(async () => ({ cancelled: false })),
+    stravaEnabled: vi.fn(async () => false),
+    uploadStrava: vi.fn(async () => ({ id: 1, status: 'processing' })),
   } satisfies RideAPI;
 }
 it('flushes at five seconds and clears the acknowledged batch', async () => {
