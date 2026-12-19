@@ -70,6 +70,13 @@ describe('plan-aware calendar integration', () => {
     ).toMatch(/outside/);
   });
 
+  it('uses the profile weekly-hours budget when no saved plan week matches', () => {
+    const state = fixture();
+    state.profile.weeklyHours = 3;
+
+    expect(weekBudget(state, '2026-11-16')).toBe(180);
+  });
+
   it('checks manual additions against the whole calendar and the saved plan week budget', () => {
     const state = fixture();
     state.profile = {
