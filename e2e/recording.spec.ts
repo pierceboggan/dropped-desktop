@@ -85,6 +85,35 @@ test.afterEach(async ({}, info) => {
   await rm(dataDir, { recursive: true, force: true });
 });
 
+test('ride history refresh failure keeps rides visible and clears after retry', async () => {
+  await expect(
+    page.getByRole('button', { name: /Synthetic interval ride/ }),
+  ).toBeVisible();
+
+  await page.evaluate(() => {
+    (
+      window.rideFixture as typeof window.rideFixture & {
+        failNextList(): void;
+      }
+    ).failNextList();
+  });
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+
+  await expect(page.getByRole('alert')).toContainText(
+    'Synthetic ride history refresh failed.',
+  );
+  await expect(
+    page.getByRole('button', { name: /Synthetic interval ride/ }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: /Synthetic interval ride/ }),
+  ).toBeVisible();
+});
+
 test('history shows measured versus planned work and exports a strictly decodable FIT file', async ({}, info) => {
   await page.getByRole('button', { name: /Synthetic interval ride/ }).click();
   await expect(
