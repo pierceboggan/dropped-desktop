@@ -91,11 +91,12 @@ test('ride history refresh failure keeps rides visible and clears after retry', 
   ).toBeVisible();
 
   await page.evaluate(() => {
-    (
-      window.rideFixture as typeof window.rideFixture & {
-        failNextList(): void;
-      }
-    ).failNextList();
+    const fixture = window.rideFixture as typeof window.rideFixture & {
+      failNextList(): void;
+      setNextListWorkoutName(name: string): void;
+    };
+    fixture.setNextListWorkoutName('Refreshed synthetic interval ride');
+    fixture.failNextList();
   });
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
 
@@ -110,8 +111,13 @@ test('ride history refresh failure keeps rides visible and clears after retry', 
 
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(
-    page.getByRole('button', { name: /Synthetic interval ride/ }),
+    page.getByRole('button', {
+      name: /Refreshed synthetic interval ride/,
+    }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /Synthetic interval ride/ }),
+  ).toHaveCount(0);
 });
 
 test('history shows measured versus planned work and exports a strictly decodable FIT file', async ({}, info) => {
