@@ -9,6 +9,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { PersonalWorkout } from '../src/personal-workouts';
+import { MAX_ZWO_BYTES } from '../src/zwo-import';
 
 let server: ViteDevServer;
 let app: ElectronApplication | undefined;
@@ -177,4 +178,37 @@ test('ZWO import rejects unsafe files and keeps markup inert behind explicit rev
   expect((await saved()).blocks).toEqual([
     { label: 'Steady effort', minutes: 10, intensity: 65 },
   ]);
+});
+
+test('ZWO import accepts the supported size limit and rejects one byte over', async () => {
+  await open('import');
+  const valid = file('<SteadyState Duration="600" Power=".65"/>');
+  const atLimit = Buffer.concat([
+    valid,
+    Buffer.alloc(MAX_ZWO_BYTES - valid.length, 0x20),
+  ]);
+  await page.getByLabel('Choose a ZWO file (up to 128 KiB)').setInputFiles({
+    name: 'at-limit.zwo',
+    mimeType: 'application/xml',
+    buffer: atLimit,
+  });
+  await expect(page.getByLabel('Workout name', { exact: true })).toHaveValue(
+    'Synthetic import',
+  );
+
+  await page.reload();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const overLimit = Buffer.concat([
+    valid,
+    Buffer.alloc(MAX_ZWO_BYTES - valid.length + 1, 0x20),
+  ]);
+  await page.getByLabel('Choose a ZWO file (up to 128 KiB)').setInputFiles({
+    name: 'over-limit.zwo',
+    mimeType: 'application/xml',
+    buffer: overLimit,
+  });
+  await expect(page.getByRole('alert')).toHaveText(
+    'ZWO files must be 128 KiB or smaller.',
+  );
+  await expect(page.getByLabel('Workout name', { exact: true })).toHaveCount(0);
 });
