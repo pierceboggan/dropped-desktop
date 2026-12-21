@@ -43,9 +43,31 @@ describe('persisted adaptation consent', () => {
       effortFeedbackSchema.safeParse({ ...feedback, rideRevision: undefined })
         .success,
     ).toBe(false);
+  });
+
+  it('rejects invalid effort-feedback timestamps', () => {
+    const feedback = {
+      kind: 'ride',
+      rideId: 'ride',
+      rideRevision: 3,
+      effort: 'too-hard',
+    };
+
+    for (const recordedAt of [-1, 1.5, 8_640_000_000_000_001, Number.NaN]) {
+      expect(
+        effortFeedbackSchema.safeParse({ ...feedback, recordedAt }).success,
+      ).toBe(false);
+    }
+
     expect(
-      effortFeedbackSchema.safeParse({ ...feedback, recordedAt: NaN }).success,
-    ).toBe(false);
+      effortFeedbackSchema.safeParse({ ...feedback, recordedAt: 0 }).success,
+    ).toBe(true);
+    expect(
+      effortFeedbackSchema.safeParse({
+        ...feedback,
+        recordedAt: 8_640_000_000_000_000,
+      }).success,
+    ).toBe(true);
   });
 
   it('keeps explicit missed-session reports separate from ride effort', () => {
