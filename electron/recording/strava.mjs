@@ -15,7 +15,11 @@ function assertToken(value) {
     !Number.isFinite(value.expires_at)
   )
     throw new Error('Saved Strava authorization is invalid. Reconnect Strava.');
-  return value;
+  return {
+    access_token: value.access_token,
+    refresh_token: value.refresh_token,
+    expires_at: value.expires_at,
+  };
 }
 
 async function responseJson(response, action) {

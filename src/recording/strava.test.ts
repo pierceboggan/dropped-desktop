@@ -97,6 +97,7 @@ it('uploads a generated completed-ride FIT file and stores OAuth tokens privatel
           access_token: 'access',
           refresh_token: 'refresh',
           expires_at: Math.floor(Date.now() / 1000) + 3600,
+          athlete: { id: 123, username: 'strava-athlete' },
         }),
         { status: 200 },
       ),
@@ -132,9 +133,10 @@ it('uploads a generated completed-ride FIT file and stores OAuth tokens privatel
     expect.objectContaining({ clientId: 'client' }),
   );
   expect(fetchImpl).toHaveBeenCalledTimes(2);
-  expect(JSON.parse(await readFile(tokenPath, 'utf8'))).toMatchObject({
+  expect(JSON.parse(await readFile(tokenPath, 'utf8'))).toEqual({
     access_token: 'access',
     refresh_token: 'refresh',
+    expires_at: expect.any(Number),
   });
   expect((await stat(tokenPath)).mode & 0o777).toBe(0o600);
 });
