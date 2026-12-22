@@ -104,6 +104,32 @@ async function enable() {
 }
 
 describe('player ERG binding', () => {
+  it('does not replace an armed session or send new commands when prepare is requested', async () => {
+    await enable();
+    const erg = binding.getSnapshot().controller;
+    const writes = devices.port.writes.slice();
+    await binding.prepare();
+    expect(binding.getSnapshot().controller).toBe(erg);
+    expect(binding.getSnapshot().message).toContain('Disengage ERG');
+    expect(devices.openTrainerControl).toHaveBeenCalledOnce();
+    expect(devices.port.writes).toEqual(writes);
+  });
+
+  it('coalesces repeated prepare requests while acquisition is pending', async () => {
+    let finish!: (port: SimulatedTrainer) => void;
+    devices.openTrainerControl.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const first = binding.prepare();
+    await binding.prepare();
+    expect(devices.openTrainerControl).toHaveBeenCalledOnce();
+    expect(binding.getSnapshot().preparing).toBe(true);
+    finish(devices.port);
+    await first;
+    expect(binding.getSnapshot().controller).not.toBeNull();
+    expect(devices.port.writes).toEqual([]);
+  });
+
   it('prepares only on request, and keeps target writes behind separate consent', async () => {
     expect(devices.openTrainerControl).not.toHaveBeenCalled();
     await binding.prepare();

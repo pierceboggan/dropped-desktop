@@ -28,10 +28,24 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm run check:electron
       - run: npm run format:check
-      - run: npm test
+      - name: Unit tests with coverage (Linux)
+        if: runner.os == 'Linux'
+        run: npm run test:coverage
+      - name: Unit tests (macOS and Windows)
+        if: runner.os != 'Linux'
+        run: npm test
+      - name: Retain unit coverage report
+        if: runner.os == 'Linux' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage
+          path: coverage/
+          retention-days: 7
+          if-no-files-found: ignore
       - run: npm run build
       - name: Electron E2E (Linux)
         if: runner.os == 'Linux'

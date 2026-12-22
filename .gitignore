@@ -3,6 +3,7 @@ dist/
 release/
 test-results/
 playwright-report/
+coverage/
 *.tsbuildinfo
 .DS_Store
 .desktop-test-data/
