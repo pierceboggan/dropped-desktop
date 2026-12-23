@@ -9,9 +9,45 @@ import {
   savePersonalWorkout,
   snapshotWorkout,
   toggleFavorite,
+  workoutCategory,
 } from './personal-workouts';
 
 describe('personal workouts', () => {
+  it.each([
+    ['recovery', 0, 54],
+    ['endurance', 55, 75],
+    ['tempo', 76, 87],
+    ['sweet-spot', 88, 94],
+    ['threshold', 95, 105],
+    ['vo2', 106, 120],
+  ] as const)(
+    'derives %s at both intensity boundaries',
+    (category, minimum, maximum) => {
+      expect(
+        workoutCategory({
+          blocks: [{ label: 'Work', minutes: 5, intensity: minimum }],
+        }),
+      ).toBe(category);
+      expect(
+        workoutCategory({
+          blocks: [{ label: 'Work', minutes: 5, intensity: maximum }],
+        }),
+      ).toBe(category);
+    },
+  );
+
+  it('saves a mixed-block workout using its hardest interval category', () => {
+    const workout = duplicateWorkout(WORKOUTS[0]);
+    workout.blocks = [
+      { label: 'Recovery', minutes: 2, intensity: 40 },
+      { label: 'Endurance', minutes: 3, intensity: 70 },
+      { label: 'VO2', minutes: 2, intensity: 110 },
+    ];
+    workout.shorteningRoles = undefined;
+
+    expect(savePersonalWorkout([], workout)[0].category).toBe('vo2');
+  });
+
   it('duplicates independently and freezes a scheduled prescription across edits', () => {
     const builtIn = findWorkout('tempo-45');
     const original = JSON.stringify(builtIn);
