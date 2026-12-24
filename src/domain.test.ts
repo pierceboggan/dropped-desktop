@@ -266,22 +266,38 @@ describe('rider preferences', () => {
 });
 describe('date math', () => {
   it('parses leap days and daylight-saving boundary dates at local noon', () => {
-    for (const value of [
-      '2024-02-29',
-      '2026-03-07',
-      '2026-03-08',
-      '2026-03-09',
-      '2026-10-31',
-      '2026-11-01',
-      '2026-11-02',
-    ]) {
-      const date = parseDate(value);
-      expect([
-        date.getFullYear(),
-        date.getMonth() + 1,
-        date.getDate(),
-        date.getHours(),
-      ]).toEqual([...value.split('-').map(Number), 12]);
+    const previousTimezone = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    try {
+      for (const value of [
+        '2024-02-29',
+        '2026-03-07',
+        '2026-03-08',
+        '2026-03-09',
+        '2026-10-31',
+        '2026-11-01',
+        '2026-11-02',
+      ]) {
+        const date = parseDate(value);
+        expect([
+          date.getFullYear(),
+          date.getMonth() + 1,
+          date.getDate(),
+          date.getHours(),
+        ]).toEqual([...value.split('-').map(Number), 12]);
+      }
+      expect(parseDate('2026-03-07').getTimezoneOffset()).not.toBe(
+        parseDate('2026-03-09').getTimezoneOffset(),
+      );
+      expect(parseDate('2026-10-31').getTimezoneOffset()).not.toBe(
+        parseDate('2026-11-02').getTimezoneOffset(),
+      );
+    } finally {
+      if (previousTimezone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = previousTimezone;
+      }
     }
   });
 
