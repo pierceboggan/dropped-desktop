@@ -197,8 +197,10 @@ test('Bluetooth search controls disable during a scan and re-enable afterward', 
   await expect(trainerSearch).toBeDisabled();
   await expect(heartRateSearch).toBeDisabled();
   await page.screenshot({
-    path: info.outputPath('bluetooth-search-controls-disabled.png'),
-    clip: { x: 460, y: 250, width: 940, height: 450 },
+    path: info.outputPath('bluetooth-search-controls-disabled.jpg'),
+    clip: { x: 1150, y: 500, width: 280, height: 200 },
+    type: 'jpeg',
+    quality: 65,
   });
   expect(
     await heartRateSearch.evaluate((button: HTMLButtonElement) => {
