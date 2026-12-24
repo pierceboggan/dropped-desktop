@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Bluetooth, HeartPulse, Radio, Zap } from 'lucide-react';
 import { Modal } from './components';
 import {
@@ -79,6 +79,15 @@ export default function Devices({
   devices: ReturnType<typeof useDevices>;
 }) {
   const { controller, snapshot } = devices;
+  const searchButtons = useRef<Partial<Record<DeviceRole, HTMLButtonElement>>>(
+    {},
+  );
+  const searchRole = useRef<DeviceRole | undefined>(undefined);
+  useEffect(() => {
+    if (snapshot.selecting || !searchRole.current) return;
+    searchButtons.current[searchRole.current]?.focus();
+    searchRole.current = undefined;
+  }, [snapshot.selecting]);
   return (
     <div className="devices-page">
       <div className="page-heading">
@@ -159,9 +168,16 @@ export default function Devices({
               </div>
               <div className="device-actions">
                 <button
+                  ref={(button) => {
+                    if (button) searchButtons.current[role] = button;
+                    else delete searchButtons.current[role];
+                  }}
                   className={`button ${active ? 'secondary' : 'primary'}`}
-                  aria-disabled={snapshot.selecting}
-                  onClick={() => void controller.connect(role)}
+                  disabled={snapshot.selecting}
+                  onClick={() => {
+                    searchRole.current = role;
+                    void controller.connect(role);
+                  }}
                 >
                   <Bluetooth size={16} />
                   {active
