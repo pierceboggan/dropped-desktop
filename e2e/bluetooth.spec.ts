@@ -178,6 +178,45 @@ test('Bluetooth simulated streams, explicit HR switching, freshness, reconnect a
     .click();
   await expect(reading('Power').locator('.metric-value')).toHaveText('--');
 });
+test('Bluetooth search controls disable during a scan and re-enable afterward', async ({}, info) => {
+  const trainer = page.getByRole('region', { name: 'Trainer', exact: true });
+  const heartRate = page.getByRole('region', {
+    name: 'Heart-rate source',
+    exact: true,
+  });
+  const trainerSearch = trainer.getByRole('button', {
+    name: /Find|Change|Retry/,
+  });
+  const heartRateSearch = heartRate.getByRole('button', {
+    name: /Find|Change|Retry/,
+  });
+
+  await trainerSearch.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Choose your trainer');
+  await expect(trainerSearch).toBeDisabled();
+  await expect(heartRateSearch).toBeDisabled();
+  await page.screenshot({
+    path: info.outputPath('bluetooth-search-controls-disabled.png'),
+    fullPage: true,
+  });
+  expect(
+    await heartRateSearch.evaluate((button: HTMLButtonElement) => {
+      let clicks = 0;
+      button.addEventListener('click', () => clicks++);
+      button.click();
+      return clicks;
+    }),
+  ).toBe(0);
+  await expect(dialog).toContainText('Choose your trainer');
+
+  await dialog.getByRole('radio', { name: /Simulated KICKR/ }).check();
+  await dialog.getByRole('button', { name: 'Connect selected device' }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(trainer.getByRole('status')).toHaveText('Connected');
+  await expect(trainerSearch).toBeEnabled();
+  await expect(heartRateSearch).toBeEnabled();
+});
 test('Bluetooth chooser requires explicit selection and supports cancel, no devices, repeat scan and compact layout', async ({}, info) => {
   await page.getByRole('button', { name: 'Find heart-rate source' }).click();
   await expect(page.getByRole('radio')).toHaveCount(2);
