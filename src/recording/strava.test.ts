@@ -47,6 +47,32 @@ it('verifies the one-time authorization callback state on loopback', async () =>
   expect(openExternal).toHaveBeenCalledOnce();
 });
 
+it('keeps waiting after a callback with a mismatched state', async () => {
+  const openExternal = vi.fn(async (value: string) => {
+    const authorization = new URL(value);
+    const callback = new URL(authorization.searchParams.get('redirect_uri')!);
+    callback.searchParams.set('code', 'one-time-code');
+    callback.searchParams.set('state', 'unexpected-state');
+    const invalidResponse = await fetch(callback);
+    expect(invalidResponse.status).toBe(400);
+
+    callback.searchParams.set(
+      'state',
+      authorization.searchParams.get('state')!,
+    );
+    const validResponse = await fetch(callback);
+    expect(validResponse.status).toBe(200);
+    await validResponse.text();
+  });
+
+  const result = await authorizeWithLoopback({
+    clientId: 'client',
+    openExternal,
+  });
+  expect(result).toMatchObject({ code: 'one-time-code' });
+  expect(openExternal).toHaveBeenCalledOnce();
+});
+
 it('keeps Strava export disabled unless explicitly enabled with credentials', async () => {
   const strava = createStravaExport({
     clientId: 'client',

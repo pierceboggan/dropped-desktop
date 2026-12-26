@@ -54,7 +54,6 @@ export async function authorizeWithLoopback({ clientId, openExternal }) {
     }
     if (url.searchParams.get('state') !== state) {
       response.writeHead(400).end('Strava authorization state did not match.');
-      fail(new Error('Strava authorization could not be verified.'));
       return;
     }
     const error = url.searchParams.get('error');
