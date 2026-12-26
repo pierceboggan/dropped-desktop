@@ -4,6 +4,7 @@ import {
   Download,
   History as HistoryIcon,
   RefreshCw,
+  Upload,
 } from 'lucide-react';
 import type { RideAPI, RideList, RideSummary } from './recording/types';
 import './history.css';
@@ -39,6 +40,7 @@ export default function History({
   const [selected, setSelected] = useState<RideSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [stravaEnabled, setStravaEnabled] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const describeError = (cause: unknown) =>
@@ -73,6 +75,20 @@ export default function History({
       .finally(() => {
         if (active) setLoading(false);
       });
+    return () => {
+      active = false;
+    };
+  }, [api]);
+  useEffect(() => {
+    let active = true;
+    api.stravaEnabled().then(
+      (enabled) => {
+        if (active) setStravaEnabled(enabled);
+      },
+      (cause) => {
+        if (active) setError(describeError(cause));
+      },
+    );
     return () => {
       active = false;
     };
@@ -229,6 +245,22 @@ export default function History({
             >
               <Download size={17} /> Export FIT
             </button>
+            {stravaEnabled && selected.outcome === 'completed' && (
+              <button
+                className="button"
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    const upload = await api.uploadStrava(selected.id);
+                    setNotice(
+                      `Strava accepted the activity for processing (upload ${upload.id}: ${upload.status}).`,
+                    );
+                  })
+                }
+              >
+                <Upload size={17} /> Upload to Strava
+              </button>
+            )}
           </div>
           {selected.recoveryWarning && (
             <p className="ride-recovery">{selected.recoveryWarning}</p>

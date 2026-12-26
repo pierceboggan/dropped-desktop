@@ -31,6 +31,12 @@ app.whenReady().then(async () => {
     dialog,
     getWindow: () => window,
     userData: app.getPath('userData'),
+    strava: {
+      enabled: false,
+      upload: async () => {
+        throw new Error('Strava export is disabled in this fixture.');
+      },
+    },
     trustedSender: (event) =>
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame &&

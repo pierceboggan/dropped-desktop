@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld(
       };
     },
     exportFit: (id) => ipcRenderer.invoke('rides:export-fit', id),
+    stravaEnabled: () => ipcRenderer.invoke('rides:strava-enabled'),
+    uploadStrava: (id) => ipcRenderer.invoke('rides:upload-strava', id),
     failNextList: () => {
       failNextList = true;
     },
