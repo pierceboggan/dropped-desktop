@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import FitParser from 'fit-file-parser';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createRideStore } from '../../electron/recording/store.mjs';
@@ -10,6 +10,13 @@ import {
   createStravaExport,
 } from '../../electron/recording/strava.mjs';
 import { epoch, header, sample } from './fixtures.test-helper';
+
+const { openMock } = vi.hoisted(() => ({ openMock: vi.fn() }));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  openMock.mockImplementation(actual.open);
+  return { ...actual, open: openMock };
+});
 
 let directory: string;
 beforeEach(async () => {
@@ -139,4 +146,42 @@ it('uploads a generated completed-ride FIT file and stores OAuth tokens privatel
     expires_at: expect.any(Number),
   });
   expect((await stat(tokenPath)).mode & 0o777).toBe(0o600);
+});
+
+it('removes the temporary token file when syncing fails', async () => {
+  const tokenPath = path.join(directory, 'private', 'strava-auth.json');
+  const syncError = new Error('sync failed');
+  const realOpen = openMock.getMockImplementation();
+  if (!realOpen)
+    throw new Error('The filesystem open implementation is missing.');
+  openMock.mockImplementationOnce(async (...args) => {
+    const handle = await realOpen(...args);
+    vi.spyOn(handle, 'sync').mockRejectedValue(syncError);
+    return handle;
+  });
+  const strava = createStravaExport({
+    enabled: true,
+    clientId: 'client',
+    clientSecret: 'secret',
+    tokenPath,
+    authorize: async () => ({
+      code: 'authorization-code',
+      redirectUri: 'http://127.0.0.1:1234/callback',
+    }),
+    fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          access_token: 'access',
+          refresh_token: 'refresh',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        }),
+        { status: 200 },
+      ),
+    ),
+  });
+
+  await expect(strava.upload(new Uint8Array(), 'Test ride')).rejects.toBe(
+    syncError,
+  );
+  expect(await readdir(path.dirname(tokenPath))).toEqual([]);
 });

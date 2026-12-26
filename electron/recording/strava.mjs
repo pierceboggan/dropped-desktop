@@ -122,17 +122,40 @@ export function createStravaExport({
     await fs.mkdir(path.dirname(tokenPath), { recursive: true, mode: 0o700 });
     const temporary = `${tokenPath}.${randomUUID()}.tmp`;
     const handle = await fs.open(temporary, 'wx', 0o600);
+    let handleClosed = false;
+    let saved = false;
+    const failures = [];
+    const closeHandle = async () => {
+      if (handleClosed) return;
+      handleClosed = true;
+      await handle.close();
+    };
     try {
       await handle.writeFile(JSON.stringify(token), 'utf8');
       await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    try {
+      await closeHandle();
       await fs.rename(temporary, tokenPath);
+      saved = true;
     } catch (error) {
-      await fs.unlink(temporary);
-      throw error;
+      failures.push(error);
+    }
+    if (!saved) {
+      try {
+        await closeHandle();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        await fs.unlink(temporary);
+      } catch (error) {
+        if (error.code !== 'ENOENT') failures.push(error);
+      }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) {
+      throw new AggregateError(failures, failures[0].message, {
+        cause: failures[0],
+      });
     }
   }
 
