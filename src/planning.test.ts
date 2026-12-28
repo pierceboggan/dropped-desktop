@@ -342,7 +342,9 @@ describe('training style eligibility', () => {
         ...polarizedAvailability,
         availability: [30, 90, 90, 90, 0, 0, 0],
       }),
-    ).toBeNull();
+    ).toBe(
+      'This style needs a day with at least 31 minutes for a complete interval workout.',
+    );
     expect(
       styleConflict({
         ...polarizedAvailability,

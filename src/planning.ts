@@ -126,7 +126,11 @@ export function styleConflict(input: PlanInput): string | null {
   )
     return 'Polarized needs an experienced rider with 4 riding days, 5 available hours and at least 4 recent hours per week. Choose Mostly easy or revise your availability.';
   const minimum = input.style === 'sweet-spot' ? 41 : 31;
-  if (!input.availability.some((minutes) => minutes >= minimum))
+  if (
+    !input.availability.some((minutes) => minutes >= minimum) ||
+    (input.style === 'polarized' &&
+      input.availability.some((minutes) => minutes >= 30 && minutes < minimum))
+  )
     return `This style needs a day with at least ${minimum} minutes for a complete interval workout.`;
   return null;
 }
