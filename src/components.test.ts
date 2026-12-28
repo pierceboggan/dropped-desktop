@@ -2,11 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Category, WorkoutTile } from './components';
-import {
-  CATEGORY_IDS,
-  WORKOUT_CATEGORIES,
-  WORKOUTS,
-} from './domain';
+import { CATEGORY_IDS, WORKOUT_CATEGORIES, WORKOUTS } from './domain';
 
 describe('Category', () => {
   it.each(CATEGORY_IDS)(
