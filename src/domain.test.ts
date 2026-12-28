@@ -3,6 +3,7 @@ import {
   addDays,
   capacityWarning,
   CATEGORY_IDS,
+  categoryRange,
   dateKey,
   dateSchema,
   defaultProfile,
@@ -186,6 +187,27 @@ describe('workout catalogue', () => {
       const { minIntensity, maxIntensity } = WORKOUT_CATEGORIES[category];
       expect(intensityCategory(minIntensity)).toBe(category);
       expect(intensityCategory(maxIntensity)).toBe(category);
+    }
+  });
+
+  it('formats the configured intensity range for every category', () => {
+    const expectedRanges = {
+      endurance: '55-75% FTP',
+      tempo: '76-87% FTP',
+      'sweet-spot': '88-94% FTP',
+      threshold: '95-105% FTP',
+      vo2: '106-120% FTP',
+      recovery: 'Below 55% FTP',
+    };
+
+    for (const category of CATEGORY_IDS) {
+      const { minIntensity, maxIntensity } = WORKOUT_CATEGORIES[category];
+      expect(categoryRange(category)).toBe(expectedRanges[category]);
+      expect(categoryRange(category)).toBe(
+        category === 'recovery'
+          ? `Below ${maxIntensity + 1}% FTP`
+          : `${minIntensity}-${maxIntensity}% FTP`,
+      );
     }
   });
 
