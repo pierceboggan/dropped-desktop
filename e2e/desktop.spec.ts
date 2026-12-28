@@ -1380,7 +1380,7 @@ test('corrupt saved data produces a recoverable error without overwriting the or
   );
 });
 
-test('performance: startup, navigation and a 1000-session calendar have repeatable measurements', async ({}, info) => {
+test('performance: startup and a 1000-session calendar have repeatable CPU-throttled measurements', async ({}, info) => {
   const seed = generatePlan(syntheticProfile, '2026-11-03');
   seed.sessions = Array.from({ length: 1000 }, (_, index) => ({
     id: `synthetic-${index}`,
@@ -1390,29 +1390,46 @@ test('performance: startup, navigation and a 1000-session calendar have repeatab
     notes: 'Synthetic performance fixture',
   }));
   await launch(seed);
-  const start = performance.now();
+  const cpuThrottleRate = 4;
+  const cdpSession = await page.context().newCDPSession(page);
+  const measureWorkload = async () => {
+    const navigationStart = performance.now();
+    await page
+      .getByRole('button', { name: 'Workout library', exact: false })
+      .first()
+      .click();
+    await expect(page.locator('.library-card')).toHaveCount(60);
+    const navigationMs = performance.now() - navigationStart;
+    const calendarStart = performance.now();
+    await page
+      .getByRole('button', { name: 'Calendar', exact: false })
+      .first()
+      .click();
+    await expect(page.locator('.workout-tile')).toHaveCount(7);
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(page.locator('.workout-tile')).toHaveCount(7);
+    return { navigationMs, calendarMs: performance.now() - calendarStart };
+  };
+  await cdpSession.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  const unthrottled = await measureWorkload();
   await page
-    .getByRole('button', { name: 'Workout library', exact: false })
-    .first()
-    .click();
-  await expect(page.locator('.library-card')).toHaveCount(60);
-  const navigationMs = performance.now() - start;
-  const calendarStart = performance.now();
-  await page
-    .getByRole('button', { name: 'Calendar', exact: false })
-    .first()
+    .getByRole('button', { name: 'Previous week', exact: true })
     .click();
   await expect(page.locator('.workout-tile')).toHaveCount(7);
-  await page.getByRole('button', { name: 'Next week', exact: true }).click();
-  await expect(page.locator('.workout-tile')).toHaveCount(7);
-  const calendarMs = performance.now() - calendarStart;
+  await cdpSession.send('Emulation.setCPUThrottlingRate', {
+    rate: cpuThrottleRate,
+  });
+  const throttled = await measureWorkload();
+  await cdpSession.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await cdpSession.detach();
   const metrics = {
     platform: process.platform,
     background: process.env.DROPPED_BACKGROUND_TESTS === '1',
     electron: await app.evaluate(() => process.versions.electron),
     startupMs,
-    navigationMs,
-    calendarMs,
+    cpuThrottleRate,
+    unthrottled,
+    throttled,
     sessions: 1000,
   };
   const metricsPath = info.outputPath('performance-metrics.json');
@@ -1428,6 +1445,6 @@ test('performance: startup, navigation and a 1000-session calendar have repeatab
       JSON.stringify(metrics, null, 2),
     );
   expect(startupMs).toBeLessThan(15_000);
-  expect(navigationMs).toBeLessThan(3_000);
-  expect(calendarMs).toBeLessThan(5_000);
+  expect(unthrottled.navigationMs).toBeLessThan(3_000);
+  expect(unthrottled.calendarMs).toBeLessThan(5_000);
 });
